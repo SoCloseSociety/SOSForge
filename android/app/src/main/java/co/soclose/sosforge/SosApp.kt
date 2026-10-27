@@ -245,6 +245,7 @@ class SosApp : Application() {
 
     suspend fun syncOfflineMaps() {
         val places = prefs.places.value
+        runCatching { offline.prepareStyles(http) }
         withContext(Dispatchers.Main) { offline.sync(places, _unmetered.value) }
         if (!_unmetered.value) co.soclose.sosforge.core.map.OfflineMaps.schedule(this)
     }

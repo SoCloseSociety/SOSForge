@@ -387,7 +387,7 @@
     <string name="set_updates">アップデート</string>
     <string name="offline_rule_now">Wi-Fi接続時のみダウンロードします。実行中です。</string>
     <string name="offline_rule_waiting">Wi-Fi待ち：モバイルデータは使いません。</string>
-    <string name="offline_world">世界（ズーム0〜3）</string>
+    <string name="offline_world">世界（ズーム0〜%1$d）</string>
     <string name="offline_not_started">未開始</string>
     <string name="diag_location">位置情報</string>
     <string name="diag_location_not_granted">未許可</string>

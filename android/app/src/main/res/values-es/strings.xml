@@ -402,7 +402,7 @@
     <string name="set_updates">Actualizaciones</string>
     <string name="offline_rule_now">Descarga solo por Wi-Fi. En curso.</string>
     <string name="offline_rule_waiting">Esperando Wi-Fi: nunca usa datos móviles.</string>
-    <string name="offline_world">Mundo (zoom 0 a 3)</string>
+    <string name="offline_world">Mundo (zoom 0 a %1$d)</string>
     <string name="offline_not_started">sin empezar</string>
     <string name="diag_location">Ubicación</string>
     <string name="diag_location_not_granted">no concedida</string>

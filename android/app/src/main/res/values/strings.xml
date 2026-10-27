@@ -396,7 +396,7 @@
     <string name="set_updates">Updates</string>
     <string name="offline_rule_now">Downloads on Wi-Fi only. In progress now.</string>
     <string name="offline_rule_waiting">Waiting for Wi-Fi: downloads never use mobile data.</string>
-    <string name="offline_world">World (zooms 0 to 3)</string>
+    <string name="offline_world">World (zooms 0 to %1$d)</string>
     <string name="offline_not_started">not started</string>
     <string name="diag_location">Location</string>
     <string name="diag_location_not_granted">not granted</string>

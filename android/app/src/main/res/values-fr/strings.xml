@@ -403,7 +403,7 @@
     <string name="set_updates">Mises à jour</string>
     <string name="offline_rule_now">Téléchargement en Wi-Fi seulement. En cours.</string>
     <string name="offline_rule_waiting">En attente du Wi-Fi : jamais sur les données mobiles.</string>
-    <string name="offline_world">Monde (zooms 0 à 3)</string>
+    <string name="offline_world">Monde (zooms 0 à %1$d)</string>
     <string name="offline_not_started">pas commencé</string>
     <string name="diag_location">Localisation</string>
     <string name="diag_location_not_granted">non accordée</string>

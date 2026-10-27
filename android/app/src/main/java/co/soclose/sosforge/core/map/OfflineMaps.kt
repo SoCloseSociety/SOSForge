@@ -36,6 +36,34 @@ object MapStyles {
     const val DARK = "https://tiles.openfreemap.org/styles/dark"
     const val LIGHT = "https://tiles.openfreemap.org/styles/positron"
     val ALL = listOf(DARK, LIGHT)
+
+    /**
+     * Where our copy of [remote] without its unused sources ([StyleStrip]) lives in MapLibre's database.
+     * A `.invalid` host (RFC 2606) on purpose: no network can ever answer for it, so nothing but that
+     * database copy is ever read under this name. Only the PACKS use it; the map keeps the remote style.
+     */
+    fun local(remote: String): String = "https://sosforge-offline.invalid/styles/" + remote.substringAfterLast('/') + ".json"
+
+    fun tag(style: String): String = if (style == DARK || style == local(DARK)) "dark" else "light"
+}
+
+/**
+ * A style without the sources no layer draws. MapLibre's offline download fetches EVERY source of a
+ * style: OpenFreeMap's `dark` and `positron` declare `ne2_shaded`, a Natural Earth relief raster no
+ * layer of theirs uses, and it was 104 MB of a 157 MB world pack (measured 2026-10-27). Pure
+ * (StyleStripTest, on the two styles as served that day). Null when the text is not a style.
+ */
+object StyleStrip {
+    fun strip(json: String): String? {
+        val root = runCatching { co.soclose.sosforge.core.net.SosJson.parseToJsonElement(json) }.getOrNull() as? kotlinx.serialization.json.JsonObject ?: return null
+        val sources = root["sources"] as? kotlinx.serialization.json.JsonObject ?: return null
+        val layers = root["layers"] as? kotlinx.serialization.json.JsonArray ?: return null
+        val used = layers.mapNotNull { l ->
+            ((l as? kotlinx.serialization.json.JsonObject)?.get("source") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        }.toSet()
+        if (used.isEmpty() || !sources.keys.containsAll(used)) return null
+        return kotlinx.serialization.json.JsonObject(root + ("sources" to kotlinx.serialization.json.JsonObject(sources.filterKeys { it in used }))).toString()
+    }
 }
 
 /**
@@ -56,7 +84,10 @@ object MapStyles {
  * reads a style from the network only): reported, not hacked around here.
  */
 object PackPlan {
+    /** The world with the remote style (its relief raster included): 0..3, about 54 MB. */
     const val WORLD_MAX_ZOOM = 3
+    /** The world with our stripped style: 0..4 is 29 MB of vector tiles, no relief. */
+    const val WORLD_MAX_ZOOM_STRIPPED = 4
     const val PLACE_MIN_ZOOM = 5
     const val PLACE_MAX_ZOOM = 12
     const val PLACE_TILE_BUDGET = 200
@@ -96,9 +127,18 @@ object PackPlan {
         return z
     }
 
-    fun wanted(places: List<Place>, styles: List<String> = MapStyles.ALL): List<Spec> = styles.flatMap { style ->
-        val tag = if (style == MapStyles.DARK) "dark" else "light"
-        listOf(Spec("world|$tag", style, WORLD, 0, WORLD_MAX_ZOOM, null)) + places.map { p ->
+    /**
+     * [stripped]: the remote styles whose stripped copy is in the database ([MapStyles.local]). For
+     * those, the packs download through the copy (no relief, the world one zoom deeper), and one tiny
+     * pack keeps the REMOTE style at zoom 0 ("style|dark"): the map loads the remote style, and in
+     * airplane mode it must find it, its sprites and its glyphs in the database (5 relief tiles, 0.6 MB).
+     */
+    fun wanted(places: List<Place>, styles: List<String> = MapStyles.ALL, stripped: Set<String> = emptySet()): List<Spec> = styles.flatMap { remote ->
+        val tag = MapStyles.tag(remote)
+        val copy = remote in stripped
+        val style = if (copy) MapStyles.local(remote) else remote
+        val pin = if (copy) listOf(Spec("style|$tag", remote, WORLD, 0, 0, null)) else emptyList()
+        pin + Spec("world|$tag", style, WORLD, 0, if (copy) WORLD_MAX_ZOOM_STRIPPED else WORLD_MAX_ZOOM, null) + places.map { p ->
             val b = bounds(p)
             // the radius is part of the key: a new radius is a new pack (the old one goes)
             Spec("place:${p.id}:${p.radiusKm}|$tag", style, b, PLACE_MIN_ZOOM, placeMaxZoom(b), p.id)
@@ -159,6 +199,41 @@ class OfflineMaps(private val ctx: Context) {
         return m
     }
 
+    /**
+     * Puts our stripped copy of each style ([StyleStrip]) in MapLibre's database under [MapStyles.local],
+     * once a day at most (a style is 2 to 3 KB). A copy put in the last 30 days stays usable offline;
+     * a fetch or strip that fails leaves the packs on the remote style, as before.
+     */
+    suspend fun prepareStyles(http: okhttp3.OkHttpClient) {
+        if (!available) return
+        val prefs = ctx.app.prefs
+        val now = System.currentTimeMillis()
+        for (remote in MapStyles.ALL) {
+            val key = "offline_style_at:" + MapStyles.tag(remote)
+            if (now - prefs.getLong(key) < STYLE_REFRESH_MS) continue
+            val body = withContext(Dispatchers.IO) {
+                runCatching {
+                    http.newCall(okhttp3.Request.Builder().url(remote).build()).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
+                }.getOrNull()
+            } ?: continue
+            val copy = StyleStrip.strip(body) ?: continue
+            val put = withContext(Dispatchers.Main) {
+                runCatching {
+                    // seconds since 1970 (MapLibre's put API); never revalidated: no network serves this name
+                    manager()?.putResourceWithUrl(MapStyles.local(remote), copy.toByteArray(), now / 1000, (now + STYLE_KEEP_MS) / 1000, null, false)
+                }.isSuccess
+            }
+            if (put) prefs.putLong(key, now)
+        }
+    }
+
+    /** The styles whose copy is in the database and still within its 30 days. */
+    fun strippedStyles(): Set<String> {
+        val prefs = ctx.app.prefs
+        val now = System.currentTimeMillis()
+        return MapStyles.ALL.filter { now - prefs.getLong("offline_style_at:" + MapStyles.tag(it)) < STYLE_KEEP_MS }.toSet()
+    }
+
     /** Must run on the main thread. */
     fun sync(places: List<Place>, unmeteredNow: Boolean) {
         unmetered = unmeteredNow
@@ -169,7 +244,7 @@ class OfflineMaps(private val ctx: Context) {
                 val defs = byKey.mapNotNull { (k, r) ->
                     (r.definition as? OfflineTilePyramidRegionDefinition)?.let { d -> d.styleURL?.let { st -> k to PackPlan.defOf(st, d.minZoom.toInt(), d.maxZoom.toInt()) } }
                 }.toMap()
-                val wanted = PackPlan.wanted(places)
+                val wanted = PackPlan.wanted(places, stripped = strippedStyles())
                 val (drop, create) = PackPlan.diff(byKey.keys, wanted, defs)
                 drop.forEach { k ->
                     byKey[k]?.let { r ->
@@ -240,6 +315,9 @@ class OfflineMaps(private val ctx: Context) {
     private fun keyOf(r: OfflineRegion): String = runCatching { String(r.metadata) }.getOrDefault("")
 
     companion object {
+        const val STYLE_REFRESH_MS = 24 * 3_600_000L
+        const val STYLE_KEEP_MS = 30 * 24 * 3_600_000L
+
         /** Ask WorkManager to finish the packs on the next unmetered network, app open or not. */
         fun schedule(ctx: Context) {
             val req = OneTimeWorkRequestBuilder<OfflineMapWorker>()

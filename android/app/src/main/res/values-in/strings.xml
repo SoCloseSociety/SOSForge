@@ -388,7 +388,7 @@
     <string name="set_updates">Pembaruan</string>
     <string name="offline_rule_now">Unduhan hanya lewat Wi-Fi. Sedang berjalan.</string>
     <string name="offline_rule_waiting">Menunggu Wi-Fi: tidak pernah memakai data seluler.</string>
-    <string name="offline_world">Dunia (zoom 0 sampai 3)</string>
+    <string name="offline_world">Dunia (zoom 0 sampai %1$d)</string>
     <string name="offline_not_started">belum dimulai</string>
     <string name="diag_location">Lokasi</string>
     <string name="diag_location_not_granted">tidak diizinkan</string>
