@@ -209,6 +209,8 @@ data class ApiVersion(val api: JsonElement? = null, val features: List<String> =
         const val GUIDANCE = "guidance"
         const val ESCALATED = "escalated"
         const val SNAPSHOT_CHUNKED = "snapshot_chunked"
+        /** lane P: `/ws?tick=lite`, a tick without `sources`, and `sources` messages when they change. */
+        const val TICK_LITE = "tick_lite"
         val NONE = ApiVersion(null, emptyList())
     }
 }

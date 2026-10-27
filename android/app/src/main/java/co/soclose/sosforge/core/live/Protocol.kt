@@ -51,7 +51,17 @@ sealed interface ServerMessage {
     /** The server removed events: stale, cancelled (an EEW withdrawn), lifted, or out_of_scope (lane B). */
     data class Purge(val ids: List<String>, val reason: String) : ServerMessage
 
-    data class Tick(val serverTimeMs: Long?, val stats: Stats?, val sources: List<SourceHealth>, val clients: Int?) : ServerMessage
+    /**
+     * The heartbeat, every second. [sources] null = not in this tick: a `tick=lite` socket (lane P)
+     * sends the list only in [Sources] messages, so a tick without it means "unchanged", never "none".
+     */
+    data class Tick(val serverTimeMs: Long?, val stats: Stats?, val sources: List<SourceHealth>?, val clients: Int?) : ServerMessage
+
+    /**
+     * `tick_lite`: every source's health (the shape of the full tick's `sources`), sent when a source's
+     * state changes and as a full refresh every 300 s, before that second's tick.
+     */
+    data class Sources(val serverTimeMs: Long?, val sources: List<SourceHealth>) : ServerMessage
 
     /** lane B: a refused scope, sent before the server closes with 1008. */
     data class Refused(val code: String, val reason: String) : ServerMessage
@@ -114,9 +124,10 @@ object Protocol {
             "tick" -> ServerMessage.Tick(
                 serverTimeMs = Iso.ms(root.str("server_time")),
                 stats = root["stats"]?.let { decode<Stats>(it) },
-                sources = sources(root["sources"]),
+                sources = root["sources"]?.let { sources(it) },
                 clients = (root["clients"] as? JsonPrimitive)?.intOrNull,
             )
+            "sources" -> ServerMessage.Sources(Iso.ms(root.str("server_time")), sources(root["sources"]))
             "error" -> ServerMessage.Refused(root.str("code") ?: "error", root.str("reason") ?: root.str("detail") ?: "")
             else -> ServerMessage.Unknown(type)
         }

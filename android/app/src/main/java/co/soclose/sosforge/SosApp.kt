@@ -79,13 +79,23 @@ object LiveUrl {
     fun url(origin: String, v: ApiVersion?, places: List<co.soclose.sosforge.core.geo.Place>, prefs: co.soclose.sosforge.core.alert.AlertPrefs, foreground: Boolean, refused: Boolean): String? =
         when (mode(v, places.isNotEmpty())) {
             Mode.UNKNOWN, Mode.NONE -> null
-            Mode.PLAIN -> ServerAddress.wsUrl(origin)
+            Mode.PLAIN -> ServerAddress.wsUrl(origin, if (lite(v, refused)) "tick=lite" else "")
             Mode.ZONED -> {
                 val s = Scope.of(places, prefs, everything = foreground)!!
                 val chunks = !refused && v?.has(ApiVersion.SNAPSHOT_CHUNKED) == true
-                ServerAddress.wsUrl(origin, (if (refused) s.zonesOnly() else s).wsQuery() + if (chunks) "&chunks=1" else "")
+                ServerAddress.wsUrl(
+                    origin,
+                    (if (refused) s.zonesOnly() else s).wsQuery() + (if (chunks) "&chunks=1" else "") + if (lite(v, refused)) "&tick=lite" else "",
+                )
             }
         }
+
+    /**
+     * The lighter tick, only when the server lists `tick_lite` (production before lane P's deploy does
+     * not: the app keeps the full tick there), and never again on a socket whose options were refused
+     * (`bad_tick` then 1008, like every other refusal: the next URL drops the options).
+     */
+    fun lite(v: ApiVersion?, refused: Boolean): Boolean = !refused && v?.has(ApiVersion.TICK_LITE) == true
 }
 
 /** The disk copy of the feed: what a cold start on a dead link shows, with its age, never as LIVE. */
