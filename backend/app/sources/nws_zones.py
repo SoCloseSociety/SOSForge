@@ -22,10 +22,14 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
 
 from app.sources import geometry
+
+if TYPE_CHECKING:  # pragma: no cover -- typing only, no import cycle at runtime
+    from app.sources.base import SourceHealth
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +43,17 @@ ZONES_PER_CYCLE = 25
 # through `geometry.center` (antimeridian), lane Q 2026-10-27.
 CACHE_VERSION = 2
 
+# The zone does not exist, and never will again. That is a real, permanent
+# answer and the only one worth writing to disk as "unplaceable".
+PERMANENT_STATUS = frozenset({404, 410})
+
+# How many CONSECUTIVE transient failures (a timeout, a reset, a 503) before
+# a zone is given up on for this process. A dropped packet used to be filed
+# as "this zone has no position", on disk, forever: `has()` then answered
+# True and the zone was never asked for again, so one bad second cost the
+# position of every alert naming that zone until someone deleted the file.
+MAX_TRANSIENT_FAILURES = 5
+
 
 class ZoneResolver:
     def __init__(self, cache_path: Path | None = None):
@@ -48,6 +63,10 @@ class ZoneResolver:
         # time, exactly like an unknown zone (511 zones: a few minutes).
         self._extents: dict[str, geometry.BBox | None] = {}
         self._legacy: set[str] = set()
+        # Consecutive transient failures per zone url. In memory only: a
+        # restart is a fresh chance, which is what a transient failure
+        # deserves and exactly what persisting it would take away.
+        self._failures: dict[str, int] = {}
         self._cache_path = cache_path
         self._load()
 
@@ -97,10 +116,33 @@ class ZoneResolver:
     def has(self, zone_url: str) -> bool:
         return zone_url in self._centroids and zone_url not in self._legacy
 
-    async def resolve(self, client: httpx.AsyncClient, zone_urls: list[str]) -> int:
-        """Fetches up to ZONES_PER_CYCLE unknown zones. Returns how many it learned."""
+    def _give_up(self, url: str) -> None:
+        """Remember this zone as unplaceable. A legacy entry keeps the centroid
+        it already had: a zone that has been withdrawn still happened, and the
+        position we hold for it is the best answer there is."""
+        self._centroids[url] = self._centroids.get(url)
+        self._extents[url] = None
+        self._legacy.discard(url)
+        self._failures.pop(url, None)
+
+    async def resolve(
+        self,
+        client: httpx.AsyncClient,
+        zone_urls: list[str],
+        health: SourceHealth | None = None,
+    ) -> int:
+        """Fetches up to ZONES_PER_CYCLE unknown zones. Returns how many it learned.
+
+        A 404 is the zone saying it does not exist: that is cached. Anything
+        else -- a timeout, a reset, a 503 -- is the network having a bad
+        second, and caching it as "no position" would be a claim about the
+        zone we have no business making. It is retried, and only abandoned
+        after MAX_TRANSIENT_FAILURES consecutive attempts, loudly.
+        """
         unknown = [z for z in dict.fromkeys(zone_urls) if not self.has(z)][:ZONES_PER_CYCLE]
         learned = 0
+        dirty = False
+        last_error: Exception | None = None
         for url in unknown:
             try:
                 response = await client.get(url)
@@ -109,16 +151,42 @@ class ZoneResolver:
                 centroid = _centroid_of(zone_geometry)
                 extent = geometry.extent(_outer_points(zone_geometry)) if centroid else None
             except Exception as exc:
-                # A zone that will not resolve is remembered as unresolvable,
-                # so we do not ask again on every single cycle forever -- a
-                # legacy entry keeps the centroid it already had.
-                log.debug("nws zone %s did not resolve (%s)", url, exc)
-                centroid, extent = self._centroids.get(url), None
+                last_error = exc
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                if status in PERMANENT_STATUS:
+                    log.info("nws zone %s is gone (%s), remembered as unplaceable", url, status)
+                    self._give_up(url)
+                    dirty = True
+                    continue
+                failures = self._failures.get(url, 0) + 1
+                self._failures[url] = failures
+                if failures >= MAX_TRANSIENT_FAILURES:
+                    log.warning(
+                        "nws zone %s failed %d times in a row (%s), given up on for now",
+                        url,
+                        failures,
+                        exc,
+                    )
+                    self._give_up(url)
+                    dirty = True
+                else:
+                    log.warning("nws zone %s did not resolve (%s), will retry", url, exc)
+                continue
             self._centroids[url] = centroid
             self._extents[url] = extent
             self._legacy.discard(url)
+            self._failures.pop(url, None)
             learned += 1
-        if learned:
+            dirty = True
+        if health is not None:
+            # A zone resolver that has stopped answering costs nine US alerts
+            # in ten their position, and that belongs in the footer, not in a
+            # debug line nobody reads.
+            if learned or not last_error:
+                health.feed_ok("zones")
+            else:
+                health.feed_failed("zones", last_error)
+        if dirty:
             self._save()
         return learned
 

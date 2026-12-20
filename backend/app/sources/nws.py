@@ -13,9 +13,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import httpx
 
@@ -99,6 +98,38 @@ KIND_PATTERNS: list[tuple[tuple[str, ...], Kind]] = [
 ]
 
 
+# The NWS names its own tier in the product name, and that word is the one
+# thing our normalized severity cannot recover: CAP `severity` is exactly what
+# our forecast demotion already moved, so reading it back would be circular.
+# Measured on the live feed 2026-12-20: of 43 NWS products normalized to
+# `moderate`, 42 are their issuer's own WARNING tier (High Wind, Winter Storm,
+# Heavy Freezing Spray, Red Flag, Freeze, Flood, Coastal Flood) and one is a
+# Watch. The flat alarm floor was silencing all 42.
+#
+# Order matters: "Severe Thunderstorm Warning" contains both words, and the
+# product tier is the LAST one. Checked most severe first.
+PRODUCT_TIER: tuple[tuple[str, str], ...] = (
+    ("emergency", "extreme"),
+    ("warning", "severe"),
+    ("watch", "moderate"),
+    ("advisory", "minor"),
+    ("statement", "minor"),
+)
+
+
+def official_tier(event_name: str) -> str | None:
+    """The tier the issuing office itself gave this product, or None.
+
+    None is the honest answer for a product that names no tier: the caller
+    then falls back to our own severity rather than inventing a rung.
+    """
+    text = (event_name or "").lower()
+    for word, tier in PRODUCT_TIER:
+        if word in text:
+            return tier
+    return None
+
+
 def classify(event_name: str) -> Kind:
     text = (event_name or "").lower()
     words = set(re.findall(r"[a-z]+", text))
@@ -110,25 +141,69 @@ def classify(event_name: str) -> Kind:
 
 def _points(feature_geometry: dict | None) -> list[tuple[float, float]]:
     """(lat, lon) of every vertex of a GeoJSON geometry, any nesting depth."""
-    points: list[tuple[float, float]] = []
-
-    def walk(node: Any) -> None:
-        if (
-            isinstance(node, (list, tuple))
-            and len(node) == 2
-            and all(isinstance(v, (int, float)) for v in node)
-        ):
-            points.append((float(node[1]), float(node[0])))
-        elif isinstance(node, (list, tuple)):
-            for child in node:
-                walk(child)
-
-    walk((feature_geometry or {}).get("coordinates"))
-    return points
+    return geometry.coordinate_points((feature_geometry or {}).get("coordinates"))
 
 
-def _parse_time(value: str | None) -> datetime:
-    return to_utc(value) or datetime.now(UTC)
+def _parse_time(value: str | None) -> datetime | None:
+    """No fallback to `now()`, deliberately.
+
+    A timestamp this parser cannot read, dated to the moment we read it,
+    makes a bulletin issued last week arrive as `breaking: true` and sort
+    above everything else on the page -- the feed lying about its own
+    freshness, which is the one thing this product forbids itself. An alert
+    whose `sent` cannot be read is dropped instead (`usgs.py`, `fdsn.py`,
+    `regional.py` and `eew.py` all already do exactly this).
+    """
+    return to_utc(value)
+
+
+def _parameter(parameters: dict | None, name: str) -> str | None:
+    """One value out of `properties.parameters`.
+
+    CAP `<parameter>` repeats, so the GeoJSON rendering gives every entry as
+    a LIST -- `{"maxWindGust": ["60 MPH"]}` -- and a consumer that reads it
+    as a string gets `['60 MPH']` on screen. Measured on the live feed of
+    2026-12-20 (47 active alerts), every one of the eight parameter names
+    present was a list of one.
+    """
+    values = (parameters or {}).get(name)
+    if isinstance(values, str):
+        values = [values]
+    if not isinstance(values, (list, tuple)):
+        return None
+    for value in values:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def impact_tags(props: dict) -> dict[str, str | None]:
+    """The NWS impact-based-warning tags, out of `properties.parameters`.
+
+    This block was downloaded on every single poll and parsed by nobody. It
+    is the richest unexposed data in the backend and it is the operational
+    heart of a convective warning: `tornadoDetection` says RADAR INDICATED
+    or OBSERVED (a spotter has seen it on the ground), `maxWindGust` and
+    `maxHailSize` are the numbers the forecaster is warning about, and the
+    `*Threat` tags are the CONSIDERABLE / CATASTROPHIC ladder that drives
+    Wireless Emergency Alerts on American phones.
+
+    `NWSheadline` is on 100% of the live feed (47 of 47 on 2026-12-20) and
+    says the whole thing in one line: "WINTER STORM WARNING IN EFFECT UNTIL
+    11 AM MST SUNDAY".
+    """
+    parameters = props.get("parameters")
+    return {
+        "max_wind_gust": _parameter(parameters, "maxWindGust"),
+        "max_hail_size": _parameter(parameters, "maxHailSize"),
+        "tornado_detection": _parameter(parameters, "tornadoDetection"),
+        "thunderstorm_damage_threat": _parameter(parameters, "thunderstormDamageThreat"),
+        "hail_threat": _parameter(parameters, "hailThreat"),
+        "wind_threat": _parameter(parameters, "windThreat"),
+        "flash_flood_damage_threat": _parameter(parameters, "flashFloodDamageThreat"),
+        "nws_headline": _parameter(parameters, "NWSheadline"),
+        "event_motion": _parameter(parameters, "eventMotionDescription"),
+    }
 
 
 def parse_feature(feature: dict, zones: ZoneResolver | None = None) -> Event | None:
@@ -191,18 +266,24 @@ def parse_feature(feature: dict, zones: ZoneResolver | None = None) -> Event | N
     end_of_alert = props.get("ends") or props.get("expires")
     expires = _parse_time(end_of_alert) if end_of_alert else None
 
+    time = _parse_time(props.get("sent") or props.get("effective"))
+    if time is None:
+        log.warning("nws: alert %s has no readable time, dropped", alert_id)
+        return None
+
     return Event(
         id=f"nws:{str(alert_id).rsplit(':', 1)[-1]}",
         source="nws",
         source_id=str(alert_id),
         kind=kind,
-        time=_parse_time(props.get("sent") or props.get("effective")),
+        time=time,
         lat=lat,
         lon=lon,
         bbox=extent,
         place=props.get("areaDesc") or "unspecified area",
         country="United States",
         severity=severity,
+        official_tier=official_tier(event_name),
         ongoing=True,
         expires=expires,
         tsunami=kind is Kind.TSUNAMI,
@@ -220,6 +301,23 @@ def parse_feature(feature: dict, zones: ZoneResolver | None = None) -> Event | N
         # that same sample: Shelter 1006, Avoid 421, Monitor 93, Prepare 60,
         # Execute 46, Evacuate 4.
         response_type=props.get("response"),
+        details={
+            **impact_tags(props),
+            # The CAP triplet in the agency's own words, next to our reading
+            # of it -- the same promise made to the WMO and Meteoalarm feeds.
+            "cap_severity": props.get("severity"),
+            "cap_urgency": props.get("urgency"),
+            "cap_certainty": props.get("certainty"),
+            # `onset` is when the hazard STARTS, which is not `sent` (when
+            # the message went out) and not `ends`. For a warning published
+            # hours in advance -- which is the whole point of a warning --
+            # it is the only field that says when. Never read until now.
+            "onset": props.get("onset"),
+            # Alert / Update / Cancel: whether this message creates the
+            # alert or revises one. Also never read.
+            "message_type": props.get("messageType"),
+            "issuer": props.get("senderName"),
+        },
         raw={
             "event": event_name,
             "urgency": props.get("urgency"),
@@ -269,13 +367,27 @@ class NwsSource(Source):
                         for zone in ((feature.get("properties") or {}).get("affectedZones") or [])
                     ]
                     if wanted:
-                        await self.zones.resolve(client, wanted)
+                        # ...and the resolver reports its own health: it owns
+                        # the position of nine alerts in ten, and when it
+                        # stops answering this source used to stay plain
+                        # green with every one of them unplaced.
+                        await self.zones.resolve(client, wanted, self.health)
 
+                    kept = 0
                     for feature in features:
-                        event = parse_feature(feature, self.zones)
+                        # One malformed feature must cost that feature only:
+                        # an out-of-range coordinate raises in the model's own
+                        # validator, and it used to take the whole cycle --
+                        # every other active US warning included -- with it.
+                        try:
+                            event = parse_feature(feature, self.zones)
+                        except Exception as exc:
+                            log.warning("nws: unusable alert skipped (%s)", exc)
+                            continue
                         if event:
+                            kept += 1
                             await emit(event)
-                    self.health.ok(len(features))
+                    self.health.ok(kept)
                 except Exception as exc:
                     self.health.fail(exc)
                     log.warning("nws: %s", exc)

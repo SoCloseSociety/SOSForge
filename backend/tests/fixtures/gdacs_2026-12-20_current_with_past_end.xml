@@ -1,0 +1,70 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:ns0="http://www.w3.org/2005/Atom" xmlns:ns1="http://www.gdacs.org" xmlns:ns3="http://www.w3.org/2003/01/geo/wgs84_pos#" xmlns:ns4="http://www.georss.org/georss" version="2.0">
+  <channel>
+    <title>GDACS RSS information</title>
+    <link>http://www.gdacs.org/</link>
+    <copyright>public domain</copyright>
+    <description>Near real-time notification about natural disaster with a potential humanitarian impact</description>
+    <managingEditor>stefano.paris@ext.ec.europa.eu</managingEditor>
+    
+    
+    
+    <webMaster>stefano.paris@ext.ec.europa.eu</webMaster>
+    <pubDate>Sun, 20 Dec 2026 01:15:03 GMT</pubDate>
+    <ns0:link href="http://www.gdacs.org/xml/rss.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Orange earthquake (Magnitude 5.8M, Depth:10km) in Turkey 19/12/2026 21:36 UTC, 50 thousand (in MMI&gt;=VII).</title>
+      <description>On 12/19/2026 9:36:22 PM, an earthquake occurred in Turkey potentially affecting 50 thousand (in MMI&gt;=VII). The earthquake had Magnitude 5.8M, Depth:10km.</description>
+      <enclosure type="image/png" length="1" url="https://www.gdacs.org/contentdata/resources/imgtemp/gdacs/eq/eq1753424_1.png" />
+      <ns1:temporary>false</ns1:temporary>
+      <link>http://www.gdacs.org/report.aspx?eventtype=EQ&amp;eventid=1583419</link>
+      <pubDate>Sat, 19 Dec 2026 21:57:25 GMT</pubDate>
+      <ns1:dateadded>Sat, 19 Dec 2026 21:57:25 GMT</ns1:dateadded>
+      <ns1:datemodified>Sun, 20 Dec 2026 00:02:35 GMT</ns1:datemodified>
+      <ns1:iscurrent>true</ns1:iscurrent>
+      <ns1:fromdate>Sat, 19 Dec 2026 21:36:22 GMT</ns1:fromdate>
+      <ns1:todate>Sat, 19 Dec 2026 21:36:22 GMT</ns1:todate>
+      <ns1:durationinweek>0</ns1:durationinweek>
+      <ns1:year>2026</ns1:year>
+      <dc:subject>EQ2</dc:subject>
+      <guid isPermaLink="false">EQ1583419</guid>
+      <ns3:Point>
+        <ns3:lat>38.91</ns3:lat>
+        <ns3:long>43.7259</ns3:long>
+      </ns3:Point>
+      
+      <ns1:bbox>39.7259 47.7259 34.91 42.91</ns1:bbox>
+      <ns4:point>38.91 43.7259</ns4:point>
+      <ns1:cap>https://www.gdacs.org/contentdata/resources/EQ/1583419/cap_1583419.xml</ns1:cap>
+      <ns1:icon>http://www.gdacs.org/Images/gdacs_icons/alerts/Orange/EQ.png</ns1:icon>
+      <ns1:version>1</ns1:version>
+      <ns1:eventtype>EQ</ns1:eventtype>
+      <ns1:alertlevel>Orange</ns1:alertlevel>
+      <ns1:alertscore>1.39463021774616</ns1:alertscore>
+      <ns1:episodealertlevel>Orange</ns1:episodealertlevel>
+      <ns1:episodealertscore>2</ns1:episodealertscore>
+      <ns1:eventname />
+      <ns1:eventid>1583419</ns1:eventid>
+      <ns1:episodeid>1753424</ns1:episodeid>
+      <ns1:calculationtype>earthquakeonly</ns1:calculationtype>
+      <ns1:severity unit="M" value="5.8">Magnitude 5.8M, Depth:10km</ns1:severity>
+      <ns1:population unit="(in MMI&gt;=VII)" value="53552">50 thousand (in MMI&gt;=VII)</ns1:population>
+      <ns1:vulnerability value="1.3145341380124" />
+      <ns1:iso3>TUR</ns1:iso3>
+      <ns1:country>Turkey</ns1:country>
+      <ns1:glide>EQ-2026-000221-TUR</ns1:glide>
+      <ns1:mapimage />
+      <ns1:maplink />
+      <ns1:gtsimage />
+      <ns1:gtslink />
+      <ns1:resources>
+        <ns1:resource id="event_rss" version="0" source="EC-JRC" url="http://www.gdacs.org//datareport/resources/EQ/1583419/rss_1583419.xml" type="rss">
+          <ns1:title>Event in rss format</ns1:title>
+          <ns1:description>Joint Research Center of the European Commission</ns1:description>
+          <ns1:acknowledgements>Copyright notice: European Union (CC BY 4.0), reuse is allowed, provided appropriate credit to GDACS is given.</ns1:acknowledgements>
+          <ns1:accesslevel>Public</ns1:accesslevel>
+        </ns1:resource>
+      </ns1:resources>
+    </item>
+    </channel>
+</rss>

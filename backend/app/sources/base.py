@@ -252,17 +252,50 @@ class Source(abc.ABC):
         self.retract: Retract | None = None
 
     async def flush_retractions(self) -> None:
+        # The guard comes FIRST. Draining the three lists and only then
+        # noticing there is nowhere to send them threw the withdrawals away:
+        # a cancelled EEW, a lifted volcano level, an expired SIGMET -- the
+        # events that MUST disappear -- were silently dropped on every cycle a
+        # source ran without `retract` wired (a test harness, a backfill, a
+        # source constructed before the pipeline attached). Held instead, they
+        # go out on the first cycle that has somewhere to go.
+        if self.retract is None:
+            return
         batches = (
             ("cancelled", self.retractions),
             ("stale", self.expirations),
             ("lifted", self.lifts),
         )
         self.retractions, self.expirations, self.lifts = [], [], []
-        if self.retract is None:
-            return
         for reason, pending in batches:
             for event_id in pending:
                 await self.retract(event_id, reason)
+
+    def each(self, rows: Iterable[Any], build: Callable[[Any], Event | None]) -> list[Event]:
+        """One row -> one event, and one bad row costs that row only.
+
+        `JsonPollSource.run` calls `parse_payload` inside a single try that
+        ends in `health.fail(exc)`. So one unreadable row -- a depth written
+        "1.2.3", a latitude of 3237.5 that the model's own validator refuses
+        (lesson 15) -- did not cost us a row: it cost the whole cycle, every
+        other quake in the batch, and left the source reading FAILED in the
+        footer while the agency was answering perfectly.
+
+        `usgs.py` and `fdsn.py` already isolate per record; this is the same
+        guarantee for the thirteen sources built on `JsonPollSource`. The
+        skip is logged at WARNING: a row we cannot read is a parser that has
+        drifted from its source, and that is news, not routine.
+        """
+        events: list[Event] = []
+        for row in rows:
+            try:
+                event = build(row)
+            except Exception as exc:
+                log.warning("%s: unusable row skipped (%s)", self.name, exc)
+                continue
+            if event is not None:
+                events.append(event)
+        return events
 
     @abc.abstractmethod
     async def run(self, emit: Emit) -> None:

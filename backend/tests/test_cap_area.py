@@ -14,7 +14,12 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from app.sources.cap_area import CapAreaCache, parse_cap_position, parse_polygon
+from app.sources.cap_area import (
+    MAX_TRANSIENT_FAILURES,
+    CapAreaCache,
+    parse_cap_position,
+    parse_polygon,
+)
 
 # us-noaa-nws-en-marine/2026/08/26/08/09/00-6d8c123a30321345133350811cb34cf2.xml,
 # down to the elements the parser reads.
@@ -226,10 +231,91 @@ class TestCache:
 
     @pytest.mark.asyncio
     async def test_a_dead_agency_costs_a_position_not_the_cycle(self, tmp_path):
+        """One agency's 500 must not abort the cycle for everyone else.
+
+        It must not be filed as an answer either. `resolve()` returns how
+        many documents it READ, and a 500 is not a document: it counts 0,
+        the other paths in the same call are still fetched, and the dead one
+        is left UNKNOWN so the next cycle asks again. Caching the first
+        transient failure as "unplaceable" threw away the instruction and
+        the description that live in the same bytes, on disk, with no way
+        back, for an alert whose only crime was to be asked for during a
+        network hiccup.
+        """
+
         def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("dead.xml"):
+                return httpx.Response(500)
+            return httpx.Response(200, text=NWS_MARINE_CAP)
+
+        cache = CapAreaCache(tmp_path / "wmo-cap.json")
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            assert await cache.resolve(client, ["a/dead.xml", "a/alive.xml"]) == 1
+
+        assert cache.known("a/alive.xml") is not None, "the cycle went on"
+        assert cache.known("a/dead.xml") is None
+        assert not cache.has("a/dead.xml"), "not an answer, so not remembered as one"
+
+    @pytest.mark.asyncio
+    async def test_a_transient_failure_is_retried_and_eventually_abandoned(self, tmp_path):
+        """Retried, but not forever: after MAX_TRANSIENT_FAILURES in a row
+        the path is given up on, loudly, so one unreachable document cannot
+        occupy a slot of every cycle for the life of the process."""
+        calls = {"n": 0}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls["n"] += 1
             return httpx.Response(500)
 
         cache = CapAreaCache(tmp_path / "wmo-cap.json")
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            assert await cache.resolve(client, ["a/b.xml"]) == 1
+            for attempt in range(1, MAX_TRANSIENT_FAILURES):
+                await cache.resolve(client, ["a/b.xml"])
+                assert not cache.has("a/b.xml"), f"given up on after {attempt}, too soon"
+            await cache.resolve(client, ["a/b.xml"])
+
+        assert calls["n"] == MAX_TRANSIENT_FAILURES
+        assert cache.has("a/b.xml"), "abandoned after the fifth"
         assert cache.known("a/b.xml") is None
+
+
+class TestEviction:
+    """`_evict` runs on every cycle, not only when the cache is full.
+
+    A negative `excess` fed to a slice is not a no-op: `list(d)[:-1]` is every
+    key BUT the last. The cache therefore destroyed itself whenever it sat
+    between half and full, and every CAP document it had already paid for was
+    fetched again the next cycle. Measured before the fix: n=1999 against a
+    ceiling of 2000 deleted 1998 entries.
+    """
+
+    def _cache(self, tmp_path, n: int, max_entries: int) -> CapAreaCache:
+        cache = CapAreaCache(tmp_path / "wmo-cap.json")
+        cache.max_entries = max_entries
+        for i in range(n):
+            cache._positions[f"a/{i}.xml"] = (1.0, 2.0)
+        return cache
+
+    def test_a_cache_below_its_ceiling_loses_nothing(self, tmp_path):
+        for n, ceiling in ((1, 2000), (1200, 2000), (1999, 2000), (2000, 2000)):
+            cache = self._cache(tmp_path, n, ceiling)
+            cache._evict()
+            assert len(cache._positions) == n, (
+                f"{n} entries under a ceiling of {ceiling} must all survive"
+            )
+
+    def test_a_cache_over_its_ceiling_loses_only_the_excess_oldest_first(self, tmp_path):
+        cache = self._cache(tmp_path, 2010, 2000)
+        cache._evict()
+        assert len(cache._positions) == 2000
+        # oldest first: the ten earliest paths are the ones that went
+        assert "a/9.xml" not in cache._positions
+        assert "a/10.xml" in cache._positions
+
+    def test_the_texts_ceiling_has_the_same_guard(self, tmp_path):
+        cache = CapAreaCache(tmp_path / "wmo-cap.json")
+        cache.max_texts = 2000
+        for i in range(1999):
+            cache._texts[f"a/{i}.xml"] = "x"
+        cache._evict()
+        assert len(cache._texts) == 1999

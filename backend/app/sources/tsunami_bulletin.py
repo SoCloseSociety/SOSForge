@@ -370,6 +370,15 @@ MAX_BULLETIN_BYTES = 200_000
 # crisis and a few dozen an hour inside one, so this holds months.
 CACHE_MAX = 512
 
+# Consecutive failed fetches of ONE bulletin url before it is given up on.
+#
+# This is not hypothetical: CLAUDE.md records that PHEB's `link rel="self"`
+# wrongly points at PAAQ, so a url that can never be fetched is measured
+# reality here. Uncounted, the Atom feed re-lists the same entry every 30 s
+# forever and this cache asked for that url twice a minute, for ever, with
+# no backoff and nothing in the footer to say it was happening.
+MAX_FETCH_FAILURES = 5
+
 
 class BulletinCache:
     """Parsed bulletins by URL.
@@ -391,16 +400,30 @@ class BulletinCache:
     def __init__(self, max_entries: int = CACHE_MAX):
         self.max_entries = max_entries
         self._cache: dict[str, Bulletin] = {}
+        # consecutive failed fetches per url, cleared the moment one succeeds
+        self._failures: dict[str, int] = {}
 
     def known(self, url: str) -> Bulletin | None:
         return self._cache.get(url)
 
-    async def get(self, client, url: str, issued: datetime) -> Bulletin:
+    def failures(self, url: str) -> int:
+        return self._failures.get(url, 0)
+
+    async def get(self, client, url: str, issued: datetime, health=None) -> Bulletin:
         """The parsed bulletin at `url`, fetching it once.
 
-        A failed fetch returns an empty `Bulletin` and is NOT cached: the
-        arrival time is worth asking for again on the next cycle, and unlike
-        the content, a network failure is not a permanent answer.
+        A failed fetch returns an empty `Bulletin` and is normally NOT
+        cached: the arrival time is worth asking for again next cycle, and
+        unlike the content, a network failure is not a permanent answer.
+
+        But "ask again" has to end somewhere. After MAX_FETCH_FAILURES in a
+        row the url is given up on and the empty bulletin IS cached, so a
+        permanently-bad link (PHEB's self link points at PAAQ) stops costing
+        two requests a minute for the lifetime of the process -- and THAT is
+        what is reported through the source's health. One missed fetch is a
+        bad second and the arrival time arrives next cycle; a url we have
+        abandoned is an arrival table nobody will ever see again, and the
+        footer says so instead of the source reading plain green.
         """
         cached = self._cache.get(url)
         if cached is not None:
@@ -410,10 +433,24 @@ class BulletinCache:
             resp.raise_for_status()
             text = resp.content[:MAX_BULLETIN_BYTES].decode("utf-8", "replace")
         except Exception as exc:
-            log.warning("tsunami bulletin %s: %s", url, exc)
+            failures = self._failures.get(url, 0) + 1
+            self._failures[url] = failures
+            log.warning("tsunami bulletin %s failed %d time(s): %s", url, failures, exc)
+            if failures >= MAX_FETCH_FAILURES:
+                log.warning("tsunami bulletin %s given up on after %d failures", url, failures)
+                self._remember(url, Bulletin())
+                self._failures.pop(url, None)
+                if health is not None:
+                    health.feed_failed("bulletins", exc)
             return Bulletin()
+        self._failures.pop(url, None)
+        if health is not None:
+            health.feed_ok("bulletins")
         bulletin = parse_bulletin(text, issued)
+        self._remember(url, bulletin)
+        return bulletin
+
+    def _remember(self, url: str, bulletin: Bulletin) -> None:
         if len(self._cache) >= self.max_entries:
             self._cache.pop(next(iter(self._cache)), None)
         self._cache[url] = bulletin
-        return bulletin

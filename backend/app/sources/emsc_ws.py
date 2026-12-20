@@ -65,6 +65,15 @@ def parse_message(payload: dict) -> Event | None:
     region = props.get("flynn_region") or props.get("region") or "unknown region"
     depth_km = abs(depth) if depth is not None else None
 
+    # EMSC names the catalogue a solution came from. `EMSC-RTS` is Real Time
+    # Seismicity -- the automatic one, which is the whole point of a push
+    # feed and is what 400 of 400 live events carried on 2026-12-20. This is
+    # the fastest source in the product, so it is the one whose first
+    # magnitude is most often the one on screen and most often revised: the
+    # flag was left False on every one of them.
+    catalog = str(props.get("source_catalog") or "")
+    action = str(payload.get("action") or "")
+
     return Event(
         id=f"emsc:{unid}",
         source="emsc",
@@ -83,8 +92,16 @@ def parse_message(payload: dict) -> Event | None:
         # its solution is usually the one on screen: rating it on magnitude
         # alone put a harmless M6 at 600 km above a shallow M5 under a city.
         severity=severity_for_quake(mag, depth_km),
+        preliminary=not catalog or catalog.upper().endswith("RTS"),
         title=f"M {mag} -- {region}" if mag is not None else region,
         url=f"https://www.seismicportal.eu/eventdetails.html?unid={unid}",
+        details={
+            # which agency's solution EMSC is relaying (EMSC, AFAD, CSN,
+            # BMKG, NEIC ... -- 6 different ones in 400 live events), and
+            # whether this message creates the event or revises it
+            "author": props.get("auth"),
+            "solution_type": action or catalog or None,
+        },
         raw=payload,
     )
 

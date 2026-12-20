@@ -59,6 +59,17 @@ LEVELS: dict[int, tuple[str, Severity]] = {
     2: ("flood warning", Severity.MODERATE),
     3: ("flood alert", Severity.MINOR),
 }
+# The Environment Agency's OWN tier, which is not our normalized severity.
+# Level 2 is literally called a Flood WARNING ("flooding is expected, act
+# now"); read as our MODERATE it sat below the flood alarm floor, so every
+# English flood warning was silent on every surface. Level 3 is an ALERT
+# ("flooding is possible"), which is below the agency's warning tier and
+# stays below the floor. Level 1 is danger to life.
+OFFICIAL_TIER: dict[int, str] = {
+    1: "extreme",
+    2: "severe",
+    3: "minor",
+}
 ENDED = 4
 AREAS_PER_CYCLE = 25
 
@@ -223,11 +234,20 @@ class UkEaFloodSource(Source):
                     country="United Kingdom",
                     country_code="GB",
                     severity=severity,
+                    official_tier=OFFICIAL_TIER.get(level),
                     ongoing=True,
                     alert=label,
                     title=f"{label.capitalize()} -- {name}",
                     description=item.get("message"),
                     url=PAGE_URL,
+                    # The EA's own severity number (1 danger to life ... 3
+                    # flood alert -- it runs DOWN) and what is flooding. Both
+                    # were parsed and kept where no client could read them.
+                    details={
+                        "severity_level": level,
+                        "river": area.get("riverOrSea"),
+                        "flood_area": item.get("eaAreaName"),
+                    },
                     raw={
                         "severity_level": level,
                         "tidal": item.get("isTidal"),

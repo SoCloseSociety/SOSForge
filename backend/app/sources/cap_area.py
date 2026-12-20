@@ -27,11 +27,15 @@ import json
 import logging
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
 
 from app.sources import geometry
 from app.sources.cap_text import CapText, parse_cap_text
+
+if TYPE_CHECKING:  # pragma: no cover -- typing only, no import cycle at runtime
+    from app.sources.base import SourceHealth
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +61,17 @@ CAP_TEXT_CACHE_MAX = 2_000
 # Bumped when a stored centre can no longer be trusted. 2: centres through
 # `geometry.center` (antimeridian), lane Q 2026-10-27.
 CAP_CACHE_VERSION = 2
+
+# The document is not there, and a CAP document is immutable: a 404 will
+# still be a 404 tomorrow. That is a permanent answer and worth caching.
+PERMANENT_STATUS = frozenset({404, 410})
+
+# Consecutive transient failures (timeout, reset, 503) before a document is
+# abandoned for this process. Caching the first one as "unplaceable" also
+# threw away the instruction and the description that live in the same bytes,
+# on disk, with no way back -- for an alert whose only crime was to be asked
+# for while the network hiccupped.
+MAX_TRANSIENT_FAILURES = 5
 
 
 def _tag(element: ET.Element) -> str:
@@ -177,6 +192,8 @@ class CapAreaCache:
         # restart, a text block is about a kilobyte and there is one per alert
         # ever issued, so writing them to disk would grow without bound.
         self._texts: dict[str, CapText] = {}
+        # Consecutive transient failures per document path, in memory only.
+        self._failures: dict[str, int] = {}
         self.max_texts = max_texts
         self._cache_path = cache_path
         self.base = base
@@ -234,27 +251,77 @@ class CapAreaCache:
     def has(self, path: str) -> bool:
         return path in self._positions and path not in self._legacy
 
-    async def resolve(self, client: httpx.AsyncClient, paths: list[str]) -> int:
-        """Fetches up to `per_cycle` unknown documents. Returns how many it read."""
+    def _give_up(self, path: str) -> None:
+        """Remember this document as unplaceable. A legacy entry keeps the
+        position it already had."""
+        self._positions[path] = self._positions.get(path)
+        self._extents[path] = None
+        self._legacy.discard(path)
+        self._failures.pop(path, None)
+
+    async def resolve(
+        self,
+        client: httpx.AsyncClient,
+        paths: list[str],
+        health: SourceHealth | None = None,
+    ) -> int:
+        """Fetches up to `per_cycle` unknown documents. Returns how many it read.
+
+        A 404 is the aggregate pointing at a document that is not there, and
+        a CAP document is immutable: that answer is permanent and is cached.
+        A timeout or a 503 is not an answer at all -- cached as one, it cost
+        the alert its position AND the instruction and description that come
+        out of the same bytes, permanently and on disk. Those are retried,
+        and abandoned only after MAX_TRANSIENT_FAILURES in a row.
+        """
         unknown = [p for p in dict.fromkeys(paths) if not self.has(p)][: self.per_cycle]
         learned = 0
+        dirty = False
+        last_error: Exception | None = None
         for path in unknown:
             try:
                 response = await client.get(self.base + path)
                 response.raise_for_status()
                 position, extent = parse_cap_area(response.text)
-                self._texts[path] = parse_cap_text(response.text)
+                text = parse_cap_text(response.text)
             except Exception as exc:
-                # A document that will not come back is remembered as
-                # unplaceable, so we do not queue it again on every cycle --
-                # a legacy entry keeps the position it already had.
-                log.debug("wmo cap %s did not resolve (%s)", path, exc)
-                position, extent = self._positions.get(path), None
+                last_error = exc
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                if status in PERMANENT_STATUS:
+                    log.info("wmo cap %s is gone (%s), remembered as unplaceable", path, status)
+                    self._give_up(path)
+                    dirty = True
+                    continue
+                failures = self._failures.get(path, 0) + 1
+                self._failures[path] = failures
+                if failures >= MAX_TRANSIENT_FAILURES:
+                    log.warning(
+                        "wmo cap %s failed %d times in a row (%s), given up on for now",
+                        path,
+                        failures,
+                        exc,
+                    )
+                    self._give_up(path)
+                    dirty = True
+                else:
+                    log.warning("wmo cap %s did not resolve (%s), will retry", path, exc)
+                continue
+            self._texts[path] = text
             self._positions[path] = position
             self._extents[path] = extent
             self._legacy.discard(path)
+            self._failures.pop(path, None)
             learned += 1
-        if learned:
+            dirty = True
+        if health is not None:
+            # The CAP resolver is where half the WMO alerts get their position
+            # and all of them their instruction: when it stops answering, the
+            # footer says so instead of the source staying plain green.
+            if learned or not last_error:
+                health.feed_ok("cap-documents")
+            else:
+                health.feed_failed("cap-documents", last_error)
+        if dirty:
             self._evict()
             self._save()
         return learned
@@ -262,7 +329,12 @@ class CapAreaCache:
     def _evict(self) -> None:
         """Oldest first. A dict preserves insertion order, and insertion order
         here is the order the alerts were met -- close enough to their age."""
-        excess = len(self._positions) - self.max_entries
+        # max(..., 0) is load-bearing. A negative `excess` fed to a slice does
+        # not mean "evict nothing": `list(d)[:-1]` is every key BUT the last,
+        # so a cache of 1999 against a ceiling of 2000 deleted 1998 of its 1999
+        # entries, every cycle, and the CAP documents were all fetched again.
+        # Measured: n=1200/max=2000 dropped 400, n=1999/max=2000 dropped 1998.
+        excess = max(len(self._positions) - self.max_entries, 0)
         for path in list(self._positions)[:excess]:
             del self._positions[path]
             self._extents.pop(path, None)
@@ -272,6 +344,6 @@ class CapAreaCache:
         # The texts have their own, much smaller ceiling: about a kilobyte
         # each against a few dozen bytes for a position, and only the alerts
         # currently in the feed can still need theirs.
-        text_excess = len(self._texts) - self.max_texts
+        text_excess = max(len(self._texts) - self.max_texts, 0)
         for path in list(self._texts)[:text_excess]:
             del self._texts[path]

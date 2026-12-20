@@ -257,6 +257,14 @@ class GeonetVolcanoSource(Source):
                     alert=colour.lower() or None,
                     title=headline or f"{title} -- volcanic alert level {level}",
                     url=link or f"https://www.geonet.org.nz/volcano/{volcano_id}",
+                    # The level and the aviation colour as fields, not only
+                    # as words inside the title: the two numbers a resident
+                    # and an airline respectively act on.
+                    details={
+                        "alert_level": str(level),
+                        "color_code": colour.upper() or None,
+                        "observatory": "GeoNet",
+                    },
                     raw={
                         "level": level,
                         "aviation_colour_code": colour,

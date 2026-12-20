@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -61,6 +61,10 @@ CATEGORIES: dict[int, tuple[str, Severity]] = {
     4: ("exceptional drought (D4)", Severity.SEVERE),
 }
 MIN_AREA_DEG2 = 0.25
+
+# The USDM releases one map a week, every Tuesday: a released map is this
+# week's map for exactly seven days and then it is last week's.
+WEEK = timedelta(days=7)
 
 
 def _ring_area(ring: list) -> float:
@@ -110,9 +114,20 @@ def parse_map(data: Any, released: datetime) -> list[Event]:
                     country_code="US",
                     severity=severity,
                     ongoing=True,
+                    # The USDM map is published every Tuesday and is valid
+                    # for exactly one week -- that IS its stated end, and it
+                    # was never said, so a region relied on the next release
+                    # to replace it and on six hours of silence otherwise. If
+                    # the download stops, the map now retires itself on the
+                    # day it stops being this week's map.
+                    expires=released + WEEK,
                     alert=label,
                     title=f"{label[0].upper()}{label[1:]} -- United States",
                     url=PAGE_URL,
+                    details={
+                        "drought_category": f"D{category}",
+                        "map_valid": released.date().isoformat(),
+                    },
                     raw={"category": category, "area_deg2": round(area, 3)},
                 )
             )

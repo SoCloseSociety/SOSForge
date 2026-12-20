@@ -190,6 +190,15 @@ class JmaVolcanoSource(Source):
             alert=label,
             title=f"{volcano_name} -- JMA volcanic warning, {label}",
             url=PAGE_URL,
+            # JMA's own wording for the level and the one it replaces. The
+            # level drives the evacuations in Japan and it was reaching the
+            # client only as a translated phrase glued into the title.
+            details={
+                "alert_level": label,
+                "level_text": item.get("name"),
+                "previous_level": item.get("lastCode"),
+                "observatory": "JMA",
+            },
             raw={
                 "level": item.get("name"),
                 "code": item.get("code"),

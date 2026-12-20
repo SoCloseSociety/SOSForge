@@ -41,13 +41,14 @@ from typing import Any
 import httpx
 
 from app.countries import resolve as resolve_country
-from app.models.event import Event, Kind, Severity, severity_for_cap, to_utc
+from app.models.event import Event, Kind, Severity, normalize_text, severity_for_cap, to_utc
 from app.sources import geometry
 from app.sources.base import Emit, Source
 from app.sources.cap_area import WMO_CAP_BASE, CapAreaCache, polygon_points
 from app.sources.cap_text import CapText
 from app.sources.iso3166 import NUMERIC_TO_ALPHA2
 from app.sources.nws import _matches
+from app.sources.nws import official_tier as nws_official_tier
 from app.sources.regional import USER_AGENT, JsonPollSource
 
 log = logging.getLogger(__name__)
@@ -298,6 +299,12 @@ def parse_meteoalarm(warning: dict, country: str) -> Event | None:
         place=place or country.replace("-", " ").title(),
         country=country.replace("-", " "),
         severity=severity,
+        # The national service's OWN rung, before the CAP demotion above and
+        # before the colour floor: orange is the tier most of Europe spends
+        # its severe weather in, and read as our `moderate` it sat below the
+        # storm/flood alarm floor, so not one orange warning could make a
+        # sound on any surface. This is what the floor is measured against.
+        official_tier=AWARENESS_LEVEL_RANK.get(level or ""),
         # a warning runs until its expiration: it is an ongoing alert
         ongoing=not lifted,
         # ...and THIS is its expiration. Meteoalarm keeps listing a warning
@@ -314,6 +321,17 @@ def parse_meteoalarm(warning: dict, country: str) -> Event | None:
         description=info.get("description"),
         response_type=responses[0] if responses else None,
         url=info.get("web"),
+        # What the national service itself said, in its own vocabulary, next
+        # to our reading of it -- and ALL of its response types, not only the
+        # first: a warning that says Shelter and Avoid was publishing one of
+        # the two.
+        details={
+            "cap_severity": info.get("severity"),
+            "cap_urgency": info.get("urgency"),
+            "cap_certainty": info.get("certainty"),
+            "response_types": responses or None,
+            "issuer": country.replace("-", " "),
+        },
         raw={
             "event": _label(info.get("event")),
             "awareness_level": params.get("awareness_level"),
@@ -588,10 +606,11 @@ def parse_wmo(
         except (TypeError, ValueError):
             return None
 
+    cap_severity = WMO_SEVERITY.get(rank(item.get("s")) or 0)
     urgency = WMO_URGENCY.get(rank(item.get("u")) or 0)
     certainty = WMO_CERTAINTY.get(rank(item.get("c")) or 0)
     severity = severity_for_cap(
-        WMO_SEVERITY.get(rank(item.get("s")) or 0),
+        cap_severity,
         urgency=urgency,
         certainty=certainty,
         # None until the CAP document has been fetched: not knowing is not the
@@ -604,27 +623,49 @@ def parse_wmo(
     # a flag
     prefix = str(item_id).split("-", 1)[0]
     country_code = prefix.upper() if len(prefix) == 2 and prefix.isalpha() else None
-    kind = classify_wmo(item.get("event") or "alert")
-    country_code = country_code or issuer_country(item, kind)
     event_name = item.get("event") or "alert"
+    # ONCE. It was called here and again inside the Event() below, on the same
+    # string, with the first result shadowed -- about 1300 items a cycle, each
+    # one running the whole pattern table twice for an answer already in hand.
+    kind = classify_wmo(event_name)
+    country_code = country_code or issuer_country(item, kind)
     place = item.get("areaDesc") or ""
     cap_path = wmo_cap_path(item)
     lat, lon = position if position else (None, None)
+
+    # The issuer's own rung, before our forecast demotion. Two populations in
+    # one aggregate: the WMO relays of the NWS name their tier in the product
+    # name ("High Wind Warning"), where CAP severity has already been moved by
+    # our own rule and reading it back would be circular; every other issuer
+    # publishes a CAP rank and that rank, pre-demotion, IS the tier.
+    # The product word first, the CAP rank second. A product that NAMES its
+    # tier ("High Wind Warning", "Flood Advisory") is the issuer stating it
+    # outright, and for the WMO's NWS relays the CAP rank is exactly what our
+    # own forecast demotion has already moved -- reading it back would be
+    # circular. Issuers writing in Spanish, French, Indonesian or Arabic match
+    # no English product word and fall through to their CAP rank, which is
+    # what they actually publish.
+    official = nws_official_tier(event_name) or cap_severity
 
     return Event(
         id=f"wmo:{item_id}",
         source="wmo",
         source_id=str(item_id),
-        kind=classify_wmo(event_name),
+        kind=kind,
         time=time,
         # The aggregate carries no coordinates whatsoever. What there is comes
         # from the CAP document, fetched and cached by `cap_area.py`.
         lat=lat,
         lon=lon,
         bbox=bbox,
-        place=place[:120] or event_name,
+        # `normalize_text`, not `place[:120]`: a hard cut landed mid-word on a
+        # Colombian municipality list ("...Dabeiba, Fronti") and read as a
+        # place that does not exist. The helper cuts on the nearest boundary
+        # and marks the cut.
+        place=normalize_text(place, 120) or event_name,
         country_code=country_code,
         severity=severity,
+        official_tier=official,
         ongoing=True,
         # The aggregate's `expires` IS the CAP document's, in UTC: checked on
         # ten issuers from UTC-5 to UTC+8 on 2026-10-26 (NWS, CMA, Chile,
@@ -643,6 +684,23 @@ def parse_wmo(
         # the aggregated JSON has shown times inconsistent with the source
         # CAP: for any critical time, the CAP is authoritative
         url=f"{WMO_CAP_BASE}{cap_path}" if cap_path else None,
+        # The CAP triplet, VERBATIM, as the issuing agency published it.
+        #
+        # We fold these three axes into one in-house rank, and that rule is
+        # reasoned and measured -- but a reader could not see that the agency
+        # itself had said Extreme / Immediate / Observed, only what we made of
+        # it. For a product whose founding rule is never to misrepresent a
+        # source, showing the source's own words next to our reading is the
+        # cheapest trust available. They were in `raw`, which no client sees.
+        details={
+            "cap_severity": cap_severity,
+            "cap_urgency": urgency,
+            "cap_certainty": certainty,
+            "issuer": wmo_issuer(item) or None,
+            # ALL of them. `response_type` keeps one, and a warning telling
+            # people to Shelter AND Avoid lost half of that instruction.
+            "response_types": text.response_types if text else None,
+        },
         raw={
             "event": event_name,
             "expires": item.get("expires"),
@@ -1242,7 +1300,11 @@ class WmoCapSource(JsonPollSource):
                         if (path := wmo_cap_path(item)) and not self.areas.has(path)
                     ]
                     if wanted:
-                        await self.areas.resolve(client, wanted)
+                        # ...and it reports its own health: the CAP resolver
+                        # owns the position of about half the severe alerts
+                        # and the instruction of all of them, and a resolver
+                        # that has gone silent used to be invisible here.
+                        await self.areas.resolve(client, wanted, self.health)
 
                     for event in self.build_events(self._items):
                         await emit(event)

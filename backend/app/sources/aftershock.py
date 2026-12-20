@@ -256,6 +256,35 @@ def aftershock_severity(bins: list[dict]) -> Severity:
     return Severity.MINOR
 
 
+def probability_rows(forecast: Forecast) -> list[dict]:
+    """The whole probability table, compact enough to publish.
+
+    This is the largest block of correctly parsed, high-value data in the
+    tree that no client could see: four windows (1 day / 1 week / 1 month /
+    1 year) times five cumulative magnitude bins (M3 to M7), the output of
+    an official USGS model -- and the browser got ONE sentence of it, inside
+    `title`, because `public()` strips `raw`.
+
+    One row per window, one key per magnitude bin (`m3` .. `m7`), rounded to
+    four decimals: about 300 bytes for the table where the nested form ran
+    to nearly two kilobytes by itself. The p95 range and the per-window
+    `fractileValues` stay out -- they are a distribution, not a headline,
+    and `details` is capped for a reason.
+    """
+    rows: list[dict] = []
+    for window in forecast.windows:
+        row: dict[str, Any] = {"window": window["label"]}
+        for b in window["bins"]:
+            magnitude = b.get("magnitude")
+            probability = b.get("probability")
+            if magnitude is None or probability is None:
+                continue
+            row[f"m{int(round(float(magnitude)))}"] = round(float(probability), 4)
+        if len(row) > 1:
+            rows.append(row)
+    return rows
+
+
 def build_event(
     mainshock: Mainshock, forecast: Forecast, now: datetime | None = None
 ) -> Event | None:
@@ -307,6 +336,19 @@ def build_event(
         expires=forecast.expire_time,
         title=title,
         url=f"https://earthquake.usgs.gov/earthquakes/eventpage/{mainshock.id}/oaf/forecast",
+        details={
+            "probabilities": probability_rows(forecast),
+            "model": forecast.model_name,
+            "advisory_window": forecast.advisory_time_frame,
+            # how many aftershocks have actually been recorded so far, which
+            # is what the model is fitted on
+            "observed_aftershocks": sum(
+                int(o.get("count") or 0) for o in forecast.observations if isinstance(o, dict)
+            )
+            or None,
+            "mainshock_magnitude": mainshock.mag,
+            "mainshock_time": mainshock.time.isoformat(),
+        },
         raw={
             "mainshock_magnitude": mainshock.mag,
             "mainshock_time": mainshock.time.isoformat(),
@@ -369,8 +411,12 @@ class AftershockSource(Source):
         ) as client:
             while True:
                 try:
-                    await self._cycle(client, emit)
-                    self.health.ok(len(self._cache))
+                    # ...the number of forecasts actually EMITTED, not the
+                    # size of the cache. `events_seen` is what the footer
+                    # reads as "this source delivered": reporting the cache
+                    # size made a cycle that emitted nothing -- every detail
+                    # fetch failing -- look like twenty deliveries.
+                    self.health.ok(await self._cycle(client, emit))
                 except Exception as exc:
                     self.health.fail(exc)
                     log.warning("%s: %s", self.name, exc)
@@ -378,7 +424,8 @@ class AftershockSource(Source):
 
     async def _cycle(
         self, client: httpx.AsyncClient, emit: Emit, now: datetime | None = None
-    ) -> None:
+    ) -> int:
+        """One discovery pass. Returns how many forecasts it emitted."""
         now = now or utcnow()
         # an expired forecast is dropped outright rather than kept alive
         # with a stale table
@@ -387,6 +434,7 @@ class AftershockSource(Source):
         resp = await client.get(self.build_discovery_url(now))
         resp.raise_for_status()
         mainshocks = parse_discovery(resp.json())
+        self.health.feed_ok("discovery")
 
         for mainshock in mainshocks:
             cached = self._cache.get(mainshock.id)
@@ -397,16 +445,28 @@ class AftershockSource(Source):
                 forecast = await self._fetch_forecast(client, mainshock.id)
             except Exception as exc:
                 # a fetch failure for ONE mainshock must not cost us every
-                # other one already cached, or the discovery cycle itself
+                # other one already cached, or the discovery cycle itself --
+                # but it must be VISIBLE. It used to be a log line and
+                # nothing else, so a source whose every detail fetch was
+                # failing read plain green in the footer.
+                self.health.feed_failed(f"forecast:{mainshock.id}", exc)
                 log.warning("%s: forecast fetch failed for %s: %s", self.name, mainshock.id, exc)
                 continue
+            self.health.feed_ok(f"forecast:{mainshock.id}")
             if forecast is not None:
                 self._cache[mainshock.id] = (mainshock, forecast)
 
+        # A mainshock that has aged out of the discovery window can never
+        # answer again: its failure would otherwise read as failing forever.
+        self.health.keep_feeds({"discovery"} | {f"forecast:{m.id}" for m in mainshocks})
+
+        emitted = 0
         for cached_mainshock, cached_forecast in self._cache.values():
             event = build_event(cached_mainshock, cached_forecast, now)
             if event is not None:
+                emitted += 1
                 await emit(event)
+        return emitted
 
     async def _fetch_forecast(self, client: httpx.AsyncClient, event_id: str) -> Forecast | None:
         detail_resp = await client.get(DETAIL_URL.format(event_id=event_id))

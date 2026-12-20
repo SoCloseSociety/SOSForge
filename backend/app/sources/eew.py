@@ -268,6 +268,15 @@ class CencSource(JsonPollSource):
                     country="China" if domestic else None,
                     country_code="CN" if domestic else None,
                     severity=severity_for_quake(magnitude, depth),
+                    # CENC's 烈度 (liedu), the epicentral intensity. The
+                    # Chinese scale is the same twelve-degree family as MMI
+                    # (GB/T 17742, derived like MMI from the MCS/MSK line),
+                    # so it goes on the MMI field unconverted -- unlike JMA's
+                    # shindo, which is a ten-level scale and stays out of it.
+                    # Measured on the real relay of 2026-12-20: 50 of 50
+                    # events carry it, values 3 to 9, and every one of them
+                    # was going into `raw` where no client could read it.
+                    intensity_mmi=number(row.get("intensity")),
                     # "reviewed" (checked by an analyst) vs "automatic"
                     alert=row.get("type"),
                     preliminary=str(row.get("type") or "").strip().lower() != "reviewed",

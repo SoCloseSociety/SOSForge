@@ -119,6 +119,8 @@ RE_DATE_CELL = re.compile(r"^\d{1,2}\s+\w+\s+\d{4}")
 RE_BULLETIN = re.compile(r"^(\d{4})_(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})?_(\S+?)\.?html$", re.I)
 # "087 km N 07 W of Itbayat (Batanes)"
 RE_DISTANCE = re.compile(r"^\s*(\d+)\s*km", re.I)
+# The bulletin suffix: `B2` is bulletin 2, `B2F` is bulletin 2 FINAL.
+RE_FINAL_BULLETIN = re.compile(r"_B\d+F$", re.I)
 
 # Beyond this, "N km from a Philippine locality" stops being a statement that
 # the epicentre is in the Philippines. Measured: median 21 km, p90 67 km, and
@@ -283,6 +285,14 @@ def parse_row(cells: list[str]) -> Event | None:
     magnitude = _number(_text(cells[4]))
     place = _text(cells[5])
 
+    # PHIVOLCS states the review status in the bulletin NAME, and it was
+    # never read: `..._B2F` is bulletin 2, FINAL; `..._B1` is a first
+    # bulletin still open to revision. Measured on the live page of
+    # 2026-12-20 (985 bulletins): 216 final (B1F/B2F/B3F/B4F), 769 not.
+    # That is the automatic/reviewed line this source draws, and
+    # `preliminary` sat False on both sides of it.
+    final = bool(RE_FINAL_BULLETIN.search(source_id))
+
     return Event(
         id=f"phivolcs:{source_id}",
         source="phivolcs",
@@ -302,8 +312,10 @@ def parse_row(cells: list[str]) -> Event | None:
         # margin and the deep events under it are felt very differently from
         # the shallow ones on the same magnitude.
         severity=severity_for_quake(magnitude, depth),
+        preliminary=not final,
         title=f"M {magnitude} -- {place}" if magnitude is not None else place,
         url=PAGE_URL,
+        details={"report": source_id, "solution_type": "final" if final else "preliminary"},
         raw={"local_time": when, "bulletin": source_id},
     )
 

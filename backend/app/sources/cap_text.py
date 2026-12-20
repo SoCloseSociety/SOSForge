@@ -47,6 +47,11 @@ class CapText:
     description: str | None = None
     response_type: str | None = None
     headline: str | None = None
+    # EVERY responseType the document carries, in document order. CAP allows
+    # several, and a warning that says Shelter AND Avoid was losing half of
+    # that instruction to the single-valued field above (which stays, because
+    # it is what fits in a badge).
+    response_types: tuple[str, ...] = ()
 
     def __bool__(self) -> bool:
         return any((self.instruction, self.description, self.response_type, self.headline))
@@ -57,6 +62,17 @@ def _child_text(info: ET.Element, name: str) -> str | None:
         if _tag(child) == name and (text := (child.text or "").strip()):
             return text
     return None
+
+
+def _response_types(info: ET.Element) -> tuple[str, ...]:
+    """Every `<responseType>` of one `<info>`, in document order.
+
+    `None` ("no action recommended") is dropped, as everywhere else here: it
+    is a literal CAP value, not an absence, and as a badge it says nothing.
+    `AllClear` is kept -- it is the one that changes what the alert MEANS.
+    """
+    values = [(child.text or "").strip() for child in info if _tag(child) == "responseType"]
+    return tuple(v for v in values if v and v.lower() != "none")
 
 
 def _response_type(info: ET.Element) -> str | None:
@@ -123,5 +139,6 @@ def parse_cap_text(document: str | bytes) -> CapText:
         instruction=_child_text(info, "instruction"),
         description=_child_text(info, "description"),
         response_type=_response_type(info),
+        response_types=_response_types(info),
         headline=_child_text(info, "headline"),
     )

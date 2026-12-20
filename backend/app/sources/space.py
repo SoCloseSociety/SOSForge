@@ -268,6 +268,25 @@ class SpaceWeatherSource(JsonPollSource):
                     f"Geomagnetic storm watch: G{max_g} ({G_LABEL[max_g]}) expected {peak['date']}"
                 ),
                 url="https://www.swpc.noaa.gov/products/3-day-forecast",
+                # The 3-day table itself, not only the one day that set the
+                # headline. A reader who wants to know whether tomorrow or
+                # the day after is the bad one had no way to find out: the
+                # whole table was parsed into `raw` and stopped there.
+                details={
+                    "forecast_days": [
+                        {
+                            "date": day["date"],
+                            "g_scale": day["g_scale"],
+                            "g_text": day["g_text"],
+                            "r_minor_prob": day["r_minor_prob"],
+                            "r_major_prob": day["r_major_prob"],
+                            "s_prob": day["s_prob"],
+                        }
+                        for day in forecast_days
+                    ],
+                    "current_g": _scale_int((current.get("G") or {}).get("Scale")),
+                    "observed_yesterday_g": _scale_int((yesterday.get("G") or {}).get("Scale")),
+                },
                 raw={
                     "forecast_days": forecast_days,
                     # day "0" and "-1" are context, never the trigger: "0"
@@ -386,6 +405,17 @@ class SpaceWeatherSource(JsonPollSource):
             alert=code,
             title=f"Geomagnetic {kind_label}: {basis}",
             url="https://www.swpc.noaa.gov/noaa-scales-explanation",
+            # SWPC writes these bulletins for people, and the whole text was
+            # being thrown away in favour of one generated title. It goes in
+            # `description` rather than `details`: that field exists for
+            # exactly this, is already bounded and normalized, and a
+            # kilobyte of free text has no business inside a 2 KB contract.
+            description=message,
+            details={
+                "message_code": code,
+                "serial_number": serial_match.group(1) if serial_match else None,
+                "valid_until": valid_until.isoformat() if valid_until else None,
+            },
             raw={
                 "product_id": product_id,
                 "message_code": code,
@@ -418,9 +448,22 @@ class SpaceWeatherSource(JsonPollSource):
         self, client: httpx.AsyncClient, now: datetime | None = None
     ) -> list[Event]:
         now = now or utcnow()
-        resp = await client.get(self.build_url())
-        resp.raise_for_status()
-        events = self.parse_scales(resp.json(), now=now)
+        # The scales fetch used to sit outside every inner try, so its failure
+        # propagated to `run()` and took the alert bulletins down with it --
+        # and those bulletins are the only part of this source that states a
+        # LIVE warning with an `expires`. The outlook is one product of three,
+        # not the gate on the other two.
+        events: list[Event] = []
+        failures: list[Exception] = []
+        try:
+            resp = await client.get(self.build_url())
+            resp.raise_for_status()
+            events = self.parse_scales(resp.json(), now=now)
+            self.health.feed_ok("scales")
+        except Exception as exc:
+            failures.append(exc)
+            self.health.feed_failed("scales", exc)
+            log.warning("%s: scales failed: %s", self.name, exc)
 
         # The Kp forecast and the alert bulletins are supplementary detail
         # layered onto the same outlook: a failure here must never cost us
@@ -432,6 +475,14 @@ class SpaceWeatherSource(JsonPollSource):
             kp_summary = self.parse_kp_forecast(kp_resp.json())
             if events and kp_summary is not None:
                 events[0].raw["kp_forecast"] = kp_summary
+                # ...and the part a reader wants: WHEN the peak is expected.
+                # The daily G-scale table cannot say it, this series can, and
+                # it was reaching nobody.
+                events[0].add_details(
+                    peak_kp=kp_summary["peak_kp"],
+                    peak_kp_time=kp_summary["peak_time"],
+                    kp_implied_g=kp_summary["implied_g"],
+                )
                 kp_severity = _severity_from_scale(kp_summary["implied_g"])
                 events[0].severity = _max_severity(events[0].severity, kp_severity)
             self.health.feed_ok("kp-forecast")
@@ -449,7 +500,12 @@ class SpaceWeatherSource(JsonPollSource):
             # the bulletins back after failing since startup are a baseline
             self.health.feed_ok("alerts", (e.id for e in alerts))
         except Exception as exc:
+            failures.append(exc)
             self.health.feed_failed("alerts", exc)
             log.warning("%s: alerts failed: %s", self.name, exc)
 
+        # Both event-bearing products down is the source being down, and it
+        # must say so rather than report a healthy cycle that carried nothing.
+        if len(failures) >= 2:
+            raise failures[-1]
         return events

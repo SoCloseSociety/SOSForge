@@ -40,13 +40,16 @@ COLOR_SEVERITY = {
 }
 
 
-def _parse_sent(value: str | None) -> datetime:
-    if value:
-        try:
-            return datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
-        except ValueError:
-            pass
-    return datetime.now(UTC)
+def _parse_sent(value: str | None) -> datetime | None:
+    """No fallback to `now()`: a 2019 volcanic notice stamped with the moment
+    we read it is `breaking: true` at the top of the feed, which is the feed
+    lying about its own freshness. The row is dropped instead."""
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+    except ValueError:
+        return None
 
 
 class VolcanoSource(Source):
@@ -57,6 +60,14 @@ class VolcanoSource(Source):
         super().__init__()
         self.poll_seconds = poll_seconds
         self._catalog: dict[str, tuple[float, float, str | None]] = {}
+        # Ids this source published last cycle. HANS has NO lift channel:
+        # `getElevatedVolcanoes` returns the volcanoes currently on alert and
+        # a volcano lowered back to GREEN simply stops being in the list.
+        # With nothing watching the list shrink, an ORANGE marker sat on the
+        # map for the full six hours the silence sweep waits -- on a product
+        # whose rule is that the feed never lies about what is in force.
+        # `jma_volcano.py` already does this properly, through `self.lifts`.
+        self._listed: set[str] = set()
 
     async def _load_catalog(self, client: httpx.AsyncClient) -> None:
         if self._catalog:
@@ -93,6 +104,11 @@ class VolcanoSource(Source):
         if not identifier:
             return None
 
+        time = _parse_sent(row.get("sent_utc"))
+        if time is None:
+            log.warning("volcanoes: notice %s has no readable time, dropped", identifier)
+            return None
+
         color = (row.get("color_code") or "UNASSIGNED").upper()
         level = (row.get("alert_level") or "").upper()
         name = row.get("volcano_name") or "unknown volcano"
@@ -112,7 +128,7 @@ class VolcanoSource(Source):
             source="volcano",
             source_id=vnum or identifier,
             kind=Kind.VOLCANO,
-            time=_parse_sent(row.get("sent_utc")),
+            time=time,
             lat=lat,
             lon=lon,
             place=name,
@@ -124,6 +140,16 @@ class VolcanoSource(Source):
             alert=color.lower(),
             title=f"{name} -- alert {level or color} ({row.get('obs_abbr', '').upper()})",
             url=row.get("notice_url"),
+            # The aviation colour code and the ground alert level, as fields
+            # rather than as words inside a title string. These are the two
+            # numbers an airline and a resident respectively act on, and the
+            # only way to read either was to parse our own sentence.
+            details={
+                "color_code": color,
+                "alert_level": level or None,
+                "observatory": row.get("obs_fullname"),
+                "notice_type": row.get("notice_type_cd"),
+            },
             raw={
                 "notice": identifier,
                 "color_code": color,
@@ -145,12 +171,25 @@ class VolcanoSource(Source):
                     resp = await client.get(HANS_URL)
                     resp.raise_for_status()
                     rows = resp.json() or []
-                    for row in rows:
-                        event = self.parse(row)
-                        if event:
-                            await emit(event)
-                    self.health.ok(len(rows))
+                    events = self.each(rows, self.parse)
+                    self.lift_absent({event.id for event in events})
+                    for event in events:
+                        await emit(event)
+                    await self.flush_retractions()
+                    self.health.ok(len(events))
                 except Exception as exc:
                     self.health.fail(exc)
                     log.warning("volcanoes: %s", exc)
                 await asyncio.sleep(self.poll_seconds)
+
+    def lift_absent(self, listed: set[str]) -> None:
+        """A volcano that has left the elevated list is back to normal.
+
+        This is the ONLY statement HANS makes about a de-escalation, so it
+        has to be read from the list itself -- and only once the list has
+        actually been read: a cycle that returned nothing never reaches here,
+        because a failed fetch is not the USGS saying every volcano is calm.
+        """
+        for event_id in self._listed - listed:
+            self.lifts.append(event_id)
+        self._listed = listed

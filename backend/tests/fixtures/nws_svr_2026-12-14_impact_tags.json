@@ -1,0 +1,214 @@
+{
+  "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.3d453b9653ea74897989aa515691abcafe631f54.001.1",
+  "type": "Feature",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -80.36,
+          32.56
+        ],
+        [
+          -80.2,
+          32.87
+        ],
+        [
+          -80.13,
+          33.28
+        ],
+        [
+          -79.73,
+          33.32
+        ],
+        [
+          -79.49,
+          33.24
+        ],
+        [
+          -79.5,
+          33
+        ],
+        [
+          -79.53,
+          33
+        ],
+        [
+          -79.57,
+          32.96
+        ],
+        [
+          -79.55,
+          32.93
+        ],
+        [
+          -79.56,
+          32.89
+        ],
+        [
+          -79.66,
+          32.83
+        ],
+        [
+          -79.69,
+          32.78
+        ],
+        [
+          -79.85,
+          32.73
+        ],
+        [
+          -79.87,
+          32.67
+        ],
+        [
+          -79.97,
+          32.62
+        ],
+        [
+          -79.99,
+          32.58
+        ],
+        [
+          -80.1,
+          32.57
+        ],
+        [
+          -80.25,
+          32.5
+        ],
+        [
+          -80.32,
+          32.45
+        ],
+        [
+          -80.36,
+          32.56
+        ]
+      ]
+    ]
+  },
+  "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.3d453b9653ea74897989aa515691abcafe631f54.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.3d453b9653ea74897989aa515691abcafe631f54.001.1",
+    "areaDesc": "Berkeley, SC; Charleston, SC; Colleton, SC; Dorchester, SC",
+    "geocode": {
+      "SAME": [
+        "045015",
+        "045019",
+        "045029",
+        "045035"
+      ],
+      "UGC": [
+        "SCC015",
+        "SCC019",
+        "SCC029",
+        "SCC035"
+      ]
+    },
+    "affectedZones": [
+      "https://api.weather.gov/zones/county/SCC015",
+      "https://api.weather.gov/zones/county/SCC019",
+      "https://api.weather.gov/zones/county/SCC029",
+      "https://api.weather.gov/zones/county/SCC035"
+    ],
+    "references": [
+      {
+        "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.3487981d4a7892447226bac62a1232e35a8a2341.001.1",
+        "identifier": "urn:oid:2.49.0.1.840.0.3487981d4a7892447226bac62a1232e35a8a2341.001.1",
+        "sender": "w-nws.webmaster@noaa.gov",
+        "sent": "2026-12-14T07:19:00-05:00"
+      },
+      {
+        "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.f47b05b8d656ea079396b3dab5d1948b290f3977.001.1",
+        "identifier": "urn:oid:2.49.0.1.840.0.f47b05b8d656ea079396b3dab5d1948b290f3977.001.1",
+        "sender": "w-nws.webmaster@noaa.gov",
+        "sent": "2026-12-14T07:33:00-05:00"
+      },
+      {
+        "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.fd321e88dfcf5bd8ea07653825a574b83cc1f7da.002.1",
+        "identifier": "urn:oid:2.49.0.1.840.0.fd321e88dfcf5bd8ea07653825a574b83cc1f7da.002.1",
+        "sender": "w-nws.webmaster@noaa.gov",
+        "sent": "2026-12-14T07:56:00-05:00"
+      }
+    ],
+    "sent": "2026-12-14T08:04:00-05:00",
+    "effective": "2026-12-14T08:04:00-05:00",
+    "onset": "2026-12-14T08:04:00-05:00",
+    "expires": "2026-12-14T08:15:00-05:00",
+    "ends": "2026-12-14T08:15:00-05:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Charleston SC",
+    "headline": "Severe Thunderstorm Warning issued December 14 at 8:04AM EST until December 14 at 8:15AM EST by NWS Charleston SC",
+    "description": "At 804 AM EST, severe thunderstorms were located along a line from\nover Bonneau to over Seabrook Island, moving northeast at 25 mph.\n\nHAZARD...70 mph wind gusts.\n\nSOURCE...Emergency management reported. At 758 AM, a wind gust to 70\nmph was observed at the Charleston International Airport.\nEmergency management officials have also reported wind\ndamage over parts of the Charleston Metro Area.\n\nIMPACT...Expect considerable tree damage. Damage is likely to mobile\nhomes, roofs, and outbuildings.\n\nLocations impacted include...\nNorth Charleston, Mount Pleasant, Summerville, Goose Creek,\nHanahan, Moncks Corner, Edisto Beach, Naval Weapons Station\nCharleston, Daniel Island and I-26/I-526 Interchange.\n\nThis includes the following highways...\nI-26 between mile markers 199 and 221. I-526 between mile markers 11\nand 31.",
+    "instruction": "Anyone outdoors should move to shelter inside a well-built structure\nand stay away from windows. These storms have produced widespread\ndamaging winds.\n\nIncreased rotation has been detected and a Tornado Warning may be\nneeded. Remain alert for a possible tornado! Tornadoes can develop\nquickly from severe thunderstorms. If you spot a tornado, take\nshelter in a closet, bathroom or small, central room in a sturdy\nstructure.\n\nReport damage directly to the Charleston National Weather Service at\n888-383-2024 when it is safe to do so.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+      "AWIPSidentifier": [
+        "SVSCHS"
+      ],
+      "WMOidentifier": [
+        "WWUS52 KCHS 141304"
+      ],
+      "NWSheadline": [
+        "SEVERE THUNDERSTORM WARNING REMAINS IN EFFECT UNTIL 815 AM EST FOR BERKELEY, CHARLESTON, COLLETON AND DORCHESTER COUNTIES"
+      ],
+      "eventMotionDescription": [
+        "2026-12-14T12:56:00-00:00...storm...225DEG...22KT...33.27,-79.96 32.85,-79.98 32.51,-80.25"
+      ],
+      "windThreat": [
+        "OBSERVED"
+      ],
+      "maxWindGust": [
+        "70 MPH"
+      ],
+      "hailThreat": [
+        "RADAR INDICATED"
+      ],
+      "maxHailSize": [
+        "0.00"
+      ],
+      "thunderstormDamageThreat": [
+        "CONSIDERABLE"
+      ],
+      "tornadoDetection": [
+        "POSSIBLE"
+      ],
+      "BLOCKCHANNEL": [
+        "EAS",
+        "NWEM",
+        "CMAS"
+      ],
+      "EAS-ORG": [
+        "WXR"
+      ],
+      "VTEC": [
+        "/O.CON.KCHS.SV.W.0097.000000T0000Z-261214T1315Z/"
+      ],
+      "eventEndingTime": [
+        "2026-12-14T08:15:00-05:00"
+      ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+      "SAME": [
+        "SVS"
+      ],
+      "NationalWeatherService": [
+        "SVW"
+      ]
+    }
+  }
+}

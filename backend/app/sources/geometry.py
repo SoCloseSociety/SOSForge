@@ -26,6 +26,36 @@ Point = tuple[float, float]  # (lat, lon)
 BBox = tuple[float, float, float, float]  # (west, south, east, north)
 
 
+def coordinate_points(coordinates: object) -> list[Point]:
+    """Every vertex of a GeoJSON `coordinates` value, as `(lat, lon)`.
+
+    GeoJSON writes a position `[lon, lat]` and nests it to whatever depth the
+    geometry needs (Point, LineString, Polygon, MultiPolygon). This walks to
+    the positions and hands them back in this module's own `(lat, lon)`
+    order, which is the only order `center` and `extent` accept.
+
+    It exists because two parsers had written their own: `nws.py` and
+    `hazards.py`. The second one then averaged its own result by hand, with
+    no antimeridian wrap -- the exact defect this module was created to
+    close (PKZ767, lane Q 2026-10-27).
+    """
+    points: list[Point] = []
+
+    def walk(node: object) -> None:
+        if (
+            isinstance(node, (list, tuple))
+            and len(node) >= 2
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in node[:2])
+        ):
+            points.append((float(node[1]), float(node[0])))
+        elif isinstance(node, (list, tuple)):
+            for child in node:
+                walk(child)
+
+    walk(coordinates)
+    return points
+
+
 def wrap_lon(lon: float) -> float:
     """Any longitude, back into [-180, 180). 180.3 -> -179.7."""
     wrapped = ((lon + 180.0) % 360.0) - 180.0

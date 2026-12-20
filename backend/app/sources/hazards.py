@@ -65,14 +65,30 @@ def _epoch_ms_to_utc(value: Any) -> datetime | None:
         return None
 
 
+def _number(value: Any) -> float | None:
+    """Everything in these NHC feeds arrives as a string, including the
+    numbers -- and sometimes as a real number. Neither may raise."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _resolve_valid_time(validtime: str | None, anchor: datetime | None) -> datetime | None:
     """`validtime` is "DD/HHMM" in UTC with no month or year of its own.
 
     `anchor` (the forecast package's own `idp_filedate`) supplies them. A
-    forecast point never trails its package by more than a few hours, so a
-    candidate that lands far in the past means the day number wrapped past
-    the end of the month (a day-31 point anchored in an August package
-    belongs to September) -- roll forward one month and retry.
+    forecast point sits between a few hours before its package and five days
+    after it, never further, so the right month is simply the one that puts
+    the day number NEAREST the anchor.
+
+    Three candidates are built and the nearest wins. The previous month is
+    not an afterthought: a package issued just after 00 UTC on the 1st of
+    October carries a tau-0 point valid "30/2100", which belongs to
+    SEPTEMBER. Rolling only forward, that came out 29 days in the future --
+    and a day-31 point anchored on 1 September raised ValueError in the only
+    branch that could have saved it, so the whole point degraded to the raw
+    "31/2100" string.
     """
     if not validtime or anchor is None or "/" not in validtime:
         return None
@@ -88,14 +104,24 @@ def _resolve_valid_time(validtime: str | None, anchor: datetime | None) -> datet
         try:
             return datetime(year, month, day, hour, minute, tzinfo=UTC)
         except ValueError:
+            # the day does not exist in that month (31 September)
             return None
 
-    candidate = build(anchor.year, anchor.month)
-    if candidate is not None and candidate < anchor - timedelta(days=5):
-        month = anchor.month + 1 if anchor.month < 12 else 1
-        year = anchor.year if anchor.month < 12 else anchor.year + 1
-        candidate = build(year, month) or candidate
-    return candidate
+    months = [
+        (anchor.year, anchor.month),
+        (anchor.year + 1, 1) if anchor.month == 12 else (anchor.year, anchor.month + 1),
+        (anchor.year - 1, 12) if anchor.month == 1 else (anchor.year, anchor.month - 1),
+    ]
+    candidates = [built for year, month in months if (built := build(year, month)) is not None]
+    if not candidates:
+        return None
+    return min(candidates, key=lambda built: abs((built - anchor).total_seconds()))
+
+
+def _compass(value: Any) -> str | None:
+    """A SIGMET's `dir`: a compass point, or "-" for "no movement stated"."""
+    text = str(value or "").strip().upper()
+    return text if text and set(text) <= set("NESW") else None
 
 
 def parse_forecast_track(data: Any) -> list[dict]:
@@ -108,17 +134,18 @@ def parse_forecast_track(data: Any) -> list[dict]:
     points: list[dict] = []
     for feature in (data or {}).get("features") or []:
         props = feature.get("properties") or {}
-        tau = props.get("tau")
-        geometry = feature.get("geometry") or {}
-        coords = geometry.get("coordinates") or []
+        # `tau` is the LEAD TIME in hours, and everything in this feed can
+        # arrive as a string: sorted raw, "12" came before "3" (lexical) and
+        # a mix of strings and numbers raised TypeError -- which the caller's
+        # `except` then turned into the loss of the whole track.
+        tau = _number(props.get("tau"))
+        shape = feature.get("geometry") or {}
+        coords = shape.get("coordinates") or []
         if tau is None or len(coords) < 2:
             continue
         lon, lat = coords[0], coords[1]
 
-        try:
-            wind_kt = float(props["maxwind"]) if props.get("maxwind") is not None else None
-        except (TypeError, ValueError):
-            wind_kt = None
+        wind_kt = _number(props.get("maxwind"))
 
         anchor = _epoch_ms_to_utc(props.get("idp_filedate"))
         valid = _resolve_valid_time(props.get("validtime"), anchor)
@@ -231,11 +258,15 @@ class NhcSource(JsonPollSource):
             if track:
                 event.raw["forecast_track"] = track
                 # also as a first-class field: `public()` strips `raw`, so this
-                # is the only copy the browser will ever see
+                # is the only copy the browser will ever see.
+                #
+                # Inside the guard, and that is the whole point: assigned
+                # outside it, an ArcGIS layer answering with zero features set
+                # the field to `[]` while a failed fetch left it `None`. Both
+                # are "no forecast", `fingerprint()` serialises the field, and
+                # a flapping endpoint therefore broadcast a content-free
+                # `update` to every open tab on every single poll.
                 event.forecast_track = track
-            # also as a first-class field: `public()` strips `raw`, so this is
-            # the only copy the browser will ever see
-            event.forecast_track = track
 
     def _layer_cache_stale(self, bins_needed: set[str]) -> bool:
         if self._layer_ids is None or self._layer_cache_time is None:
@@ -309,6 +340,20 @@ class NhcSource(JsonPollSource):
                     alert=classification.lower() or None,
                     title=f"{classification} {name} -- {wind_kt or '?'} kt",
                     url=advisory or "https://www.nhc.noaa.gov/",
+                    # Promoted out of `raw`, for the reason this model states
+                    # about the forecast track: a forecast the client never
+                    # receives is a forecast that does not exist. The same
+                    # sentence applies word for word to a storm's central
+                    # pressure -- the number meteorologists rank storms by,
+                    # and the one that moves first when a storm deepens --
+                    # and to where it is heading and how fast.
+                    details={
+                        "classification": classification or None,
+                        "pressure_mb": pressure,
+                        "movement_dir": number(storm.get("movementDir")),
+                        "movement_speed_kt": number(storm.get("movementSpeed")),
+                        "basin": storm.get("binNumber"),
+                    },
                     raw={
                         "classification": classification,
                         "pressure_mb": pressure,
@@ -415,7 +460,11 @@ class AshSource(JsonPollSource):
                 ash_volcano_name(sigmet.get("qualifier"), sigmet.get("rawSigmet"))
                 or "unnamed volcano"
             )
-            top_ft = sigmet.get("top")
+            # `top` arrives as a number on the live feed, but everything in
+            # these aviation feeds is one bad day away from being a string,
+            # and `(top_ft or 0) >= 25000` raises TypeError against one --
+            # which, before `each`, cost the whole SIGMET cycle.
+            top_ft = _number(sigmet.get("top"))
             # a plume that rises high is a dangerous plume
             severity = Severity.SEVERE if (top_ft or 0) >= 25000 else Severity.MODERATE
 
@@ -435,6 +484,26 @@ class AshSource(JsonPollSource):
                     alert="ash",
                     title=f"Volcanic ash -- {volcano}",
                     url="https://aviationweather.gov/gfa/#sigmet",
+                    # The PLUME HEIGHT, and where the cloud is going. `top_ft`
+                    # is the one number aviation reads off an ash SIGMET -- it
+                    # already drives the severity above -- and it reached
+                    # nobody. Feet and knots as the SIGMET writes them; nothing
+                    # is converted here, because a unit this product invented
+                    # would be worse than none.
+                    #
+                    # `dir` is a COMPASS POINT, not a bearing: measured over
+                    # the 142 live SIGMETs of 2026-12-20, every one of the 119
+                    # that state a direction writes "E", "NE", "ENE"... or the
+                    # literal "-" for "not stated", and not one is a number.
+                    # Read as degrees it was silently dropped every time.
+                    # `spd` is a numeric string ("0", "5", "10").
+                    details={
+                        "top_ft": top_ft,
+                        "base_ft": _number(sigmet.get("base")),
+                        "direction": _compass(sigmet.get("dir")),
+                        "speed_kt": _number(sigmet.get("spd")),
+                        "fir": sigmet.get("firName"),
+                    },
                     raw={
                         "fir": sigmet.get("firName"),
                         # `top` is in feet, not meters
@@ -449,30 +518,6 @@ class AshSource(JsonPollSource):
 
 
 # ------------------------------------------------------------------------- EONET
-
-
-def centroid(coords) -> tuple[float | None, float | None]:
-    """Centroid of a GeoJSON geometry of arbitrary nesting depth."""
-    points: list[tuple[float, float]] = []
-
-    def walk(node) -> None:
-        if (
-            isinstance(node, (list, tuple))
-            and len(node) == 2
-            and all(isinstance(v, (int, float)) for v in node)
-        ):
-            points.append((float(node[0]), float(node[1])))
-        elif isinstance(node, (list, tuple)):
-            for child in node:
-                walk(child)
-
-    walk(coords)
-    if not points:
-        return None, None
-    return (
-        sum(p[1] for p in points) / len(points),
-        sum(p[0] for p in points) / len(points),
-    )
 
 
 # EONET classifies by category; we map back to our own hazard types.
@@ -532,62 +577,71 @@ class EonetSource(JsonPollSource):
     url = "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=14&limit=200"
 
     def parse_payload(self, data) -> list[Event]:
-        events: list[Event] = []
-        for row in (data or {}).get("events") or []:
-            event_id = row.get("id")
-            geometry = row.get("geometry") or []
-            if not event_id or not geometry:
-                continue
+        return self.each((data or {}).get("events") or [], self._build)
 
-            # `geometry` is a TRAJECTORY: the last entry is the current
-            # position. Taking the first would display a cyclone where it was
-            # three days ago.
-            last = geometry[-1]
-            time = to_utc(last.get("date"))
-            if time is None:
-                continue
+    def _build(self, row) -> Event | None:
+        event_id = row.get("id")
+        track = row.get("geometry") or []
+        if not event_id or not track:
+            return None
 
-            coords = last.get("coordinates") or []
-            lat = lon = None
-            if last.get("type") == "Point" and len(coords) >= 2:
-                lon, lat = coords[0], coords[1]
-            elif coords:
-                # extent (Polygon): we place the point at its center
-                lat, lon = centroid(coords)
+        # `geometry` is a TRAJECTORY: the last entry is the current
+        # position. Taking the first would display a cyclone where it was
+        # three days ago.
+        last = track[-1]
+        time = to_utc(last.get("date"))
+        if time is None:
+            return None
 
-            categories = row.get("categories") or []
-            category = (categories[0] or {}).get("id") if categories else None
-            kind = EONET_KIND.get(category or "", Kind.OTHER)
+        coords = last.get("coordinates") or []
+        lat = lon = None
+        extent = None
+        if last.get("type") == "Point" and len(coords) >= 2:
+            lon, lat = coords[0], coords[1]
+        elif coords:
+            # Polygon: the point is its centre and the box is its extent,
+            # BOTH through `geometry`, which knows the antimeridian. This
+            # module used to average the vertices by hand -- the exact defect
+            # `geometry.py` exists to close, on a feed whose bread and butter
+            # is Kamchatka and the Aleutians, and a polygon spanning 179 E to
+            # 179 W came out on the Greenwich meridian.
+            points = geometry.coordinate_points(coords)
+            middle = geometry.center(points)
+            if middle:
+                lat, lon = middle
+            extent = geometry.extent(points)
 
-            magnitude = last.get("magnitudeValue")
-            unit = last.get("magnitudeUnit")
-            severity = Severity.INFO if category in EONET_OBSERVATION_ONLY else Severity.MODERATE
-            if kind is Kind.CYCLONE and isinstance(magnitude, (int, float)):
-                severity = cyclone_severity(float(magnitude), "HU" if magnitude >= 64 else "TS")
+        categories = row.get("categories") or []
+        category = (categories[0] or {}).get("id") if categories else None
+        kind = EONET_KIND.get(category or "", Kind.OTHER)
 
-            title = row.get("title") or "EONET event"
-            events.append(
-                Event(
-                    id=f"eonet:{event_id}",
-                    source="eonet",
-                    source_id=str(event_id),
-                    kind=kind,
-                    time=time,
-                    lat=lat,
-                    lon=lon,
-                    magnitude=float(magnitude) if isinstance(magnitude, (int, float)) else None,
-                    mag_type=unit,
-                    place=title,
-                    severity=severity,
-                    # we query EONET with status=open: ongoing by definition
-                    ongoing=True,
-                    title=title,
-                    url=row.get("link"),
-                    raw={
-                        "category": category,
-                        "sources": [s.get("id") for s in row.get("sources") or []],
-                        "track_points": len(geometry),
-                    },
-                )
-            )
-        return events
+        magnitude = last.get("magnitudeValue")
+        unit = last.get("magnitudeUnit")
+        severity = Severity.INFO if category in EONET_OBSERVATION_ONLY else Severity.MODERATE
+        if kind is Kind.CYCLONE and isinstance(magnitude, (int, float)):
+            severity = cyclone_severity(float(magnitude), "HU" if magnitude >= 64 else "TS")
+
+        title = row.get("title") or "EONET event"
+        return Event(
+            id=f"eonet:{event_id}",
+            source="eonet",
+            source_id=str(event_id),
+            kind=kind,
+            time=time,
+            lat=lat,
+            lon=lon,
+            bbox=extent,
+            magnitude=float(magnitude) if isinstance(magnitude, (int, float)) else None,
+            mag_type=unit,
+            place=title,
+            severity=severity,
+            # we query EONET with status=open: ongoing by definition
+            ongoing=True,
+            title=title,
+            url=row.get("link"),
+            raw={
+                "category": category,
+                "sources": [s.get("id") for s in row.get("sources") or []],
+                "track_points": len(track),
+            },
+        )

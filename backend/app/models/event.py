@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 log = logging.getLogger(__name__)
 
@@ -131,6 +131,189 @@ def normalize_text(value: str | None, limit: int) -> str | None:
     return head.rstrip(" .,;:") + " ..."
 
 
+# --------------------------------------------------------------- details
+#
+# The contract for `Event.details`. See the field itself for why it exists.
+#
+# A key that is not listed here for the event's kind is DROPPED. That is the
+# point: `raw` is whatever a feed sends, `details` is what this product has
+# decided to publish, and the only way to add to it is to write the key down
+# here next to the others.
+
+# Serialized ceiling, in bytes. A real `details` runs 150 to 600 bytes; the
+# biggest one in the tree (the aftershock probability table) is about 400.
+# This is not an editorial bound, it is the one that stops a feed that
+# suddenly sends a novel from riding into 300 snapshot events at once.
+DETAILS_MAX_BYTES = 2048
+
+# Carried by any kind: the exposure figures, the CAP triplet the issuer
+# itself published, and the NWS impact-based-warning tags (which land on
+# storms, floods and heat alike, so they cannot be filed under one kind).
+_COMMON_DETAIL_KEYS = frozenset(
+    {
+        # GDACS
+        "population_exposed",
+        "source_severity_value",
+        "source_severity_unit",
+        "source_severity_text",
+        "episode",
+        # CAP, verbatim from the issuer. We fold these three into one in-house
+        # rank, which is a defensible rule -- but a reader could not see that
+        # the agency itself said Extreme / Immediate / Observed, and for a
+        # product whose founding rule is never to misrepresent a source, that
+        # is the cheapest trust there is.
+        "cap_severity",
+        "cap_urgency",
+        "cap_certainty",
+        "response_types",
+        "issuer",
+        "message_type",
+        "onset",
+        # NWS `properties.parameters`: the impact-based-warning tags
+        "max_wind_gust",
+        "max_hail_size",
+        "tornado_detection",
+        "thunderstorm_damage_threat",
+        "hail_threat",
+        "wind_threat",
+        "flash_flood_damage_threat",
+        "nws_headline",
+        "event_motion",
+    }
+)
+
+_DETAIL_KEYS_BY_KIND: dict[Kind, frozenset[str]] = {
+    Kind.EARTHQUAKE: frozenset(
+        {
+            # USGS summary feed, already downloaded on every poll
+            "significance",
+            "station_count",
+            "azimuthal_gap",
+            "min_distance_deg",
+            "rms",
+            "network",
+            "product_types",
+            # regional agencies
+            "shindo_max",
+            "report",
+            "felt_description",
+            "author",
+            "solution_type",
+            # USGS aftershock forecast (OAF)
+            "model",
+            "advisory_window",
+            "observed_aftershocks",
+            "probabilities",
+            "mainshock_magnitude",
+            "mainshock_time",
+        }
+    ),
+    Kind.CYCLONE: frozenset(
+        {"pressure_mb", "movement_dir", "movement_speed_kt", "basin", "classification"}
+    ),
+    Kind.VOLCANO: frozenset(
+        {
+            "color_code",
+            "alert_level",
+            "observatory",
+            "notice_type",
+            "level_text",
+            "previous_level",
+            # ash SIGMET: the plume, which is the one number aviation reads
+            "top_ft",
+            "base_ft",
+            "direction",
+            "speed_kt",
+            "fir",
+        }
+    ),
+    Kind.SPACE_WEATHER: frozenset(
+        {
+            "forecast_days",
+            "peak_kp",
+            "peak_kp_time",
+            "kp_implied_g",
+            "current_g",
+            "observed_yesterday_g",
+            "valid_until",
+            "message_code",
+            "serial_number",
+        }
+    ),
+    Kind.FLOOD: frozenset({"severity_level", "river", "flood_area"}),
+    Kind.DROUGHT: frozenset({"drought_category", "map_valid"}),
+    Kind.TSUNAMI: frozenset({"category", "centre"}),
+}
+
+
+def detail_keys(kind: Kind) -> frozenset[str]:
+    """Every key `details` may carry for this kind."""
+    return _COMMON_DETAIL_KEYS | _DETAIL_KEYS_BY_KIND.get(kind, frozenset())
+
+
+_SCALAR = (str, int, float, bool)
+
+
+def _scalar(value: Any) -> bool:
+    return value is None or isinstance(value, _SCALAR)
+
+
+def _detail_value(value: Any) -> Any | None:
+    """`value`, if it is a shape `details` is willing to carry.
+
+    Scalars; a flat list of scalars; a flat mapping of scalars (one
+    probability row, one forecast day); a list of such mappings. Anything
+    deeper is refused rather than truncated -- half a nested structure is
+    not a smaller truth, and this field is a contract, not a dump.
+    """
+    if _scalar(value):
+        return value
+    if isinstance(value, dict):
+        return value if all(isinstance(k, str) and _scalar(v) for k, v in value.items()) else None
+    if isinstance(value, (list, tuple)):
+        items = list(value)
+        if all(_scalar(item) for item in items):
+            return items
+        if all(
+            isinstance(item, dict)
+            and all(isinstance(k, str) and _scalar(v) for k, v in item.items())
+            for item in items
+        ):
+            return items
+        return None
+    return None
+
+
+def clean_details(details: Any, kind: Kind) -> dict[str, Any]:
+    """`details` as the contract allows it: declared keys, bounded shapes,
+    bounded size. Everything else is dropped, loudly enough to be found."""
+    if not isinstance(details, dict) or not details:
+        return {}
+    allowed = detail_keys(kind)
+    cleaned: dict[str, Any] = {}
+    for key, value in details.items():
+        if key not in allowed:
+            log.warning("details: key %r is not declared for kind %s, dropped", key, kind.value)
+            continue
+        shaped = _detail_value(value)
+        if shaped is None and value is not None:
+            log.warning("details: key %r has a shape details cannot carry, dropped", key)
+            continue
+        # A key whose value is absent says nothing: `None` would only cost
+        # bytes in every snapshot and teach a reader that we measured a zero.
+        if shaped is None:
+            continue
+        cleaned[key] = shaped
+
+    # The size bound. The largest key goes first, so an event keeps the small
+    # facts it was carrying instead of losing all of them to one outlier.
+    while cleaned and len(json.dumps(cleaned, default=str).encode()) > DETAILS_MAX_BYTES:
+        biggest = max(cleaned, key=lambda k: len(json.dumps(cleaned[k], default=str)))
+        log.warning("details: over %d bytes, dropped %r to fit", DETAILS_MAX_BYTES, biggest)
+        del cleaned[biggest]
+    return cleaned
+
+
 class Event(BaseModel):
     """An event, whatever its source."""
 
@@ -182,6 +365,23 @@ class Event(BaseModel):
     # labels it; so must we, or a screenshot of the wrong number travels
     # further than the correction.
     preliminary: bool = False
+
+    # What the ISSUING service itself called this, before our CAP rule demoted
+    # a forecast one rung. One of info|minor|moderate|severe|extreme, or None
+    # when the issuer publishes no tier of its own (every seismic source: a
+    # magnitude is not a tier).
+    #
+    # It exists because our normalized `severity` conflates two different
+    # things at `moderate`: an ADVISORY, which the issuer itself put below its
+    # warning tier, and a WARNING we lowered for being a forecast. A single
+    # number cannot tell them apart, and the alert floor was silencing the
+    # second kind -- every Meteoalarm orange warning and every English flood
+    # warning, on every surface.
+    #
+    # It decides only what may make a NOISE. It is never mapped onto our
+    # palette and never changes the colour on screen: the CAP demotion and the
+    # "an official colour is never contradicted" rule both stand unchanged.
+    official_tier: str | None = None
     # Shaking, as opposed to size. The only quantity that answers the question
     # the person who just felt it is actually asking, and magnitude does not.
     intensity_mmi: float | None = None
@@ -252,6 +452,34 @@ class Event(BaseModel):
     # never receives is a forecast that does not exist.
     forecast_track: list[dict[str, Any]] | None = None
 
+    # The source's own extra measurements, in a form a client can read.
+    #
+    # WHY THIS EXISTS, AND WHY IT IS CAPPED. Twenty-five source modules build
+    # a `raw={...}` of correctly parsed attributes that no client has ever
+    # seen: `public()` strips `raw`, and there was no other way through. GDACS
+    # publishes the POPULATION EXPOSED -- the number that agency exists to
+    # compute -- and it stopped at the API boundary; so did the NWS impact
+    # tags (`maxWindGust`, `tornadoDetection`), the plume height of an ash
+    # SIGMET, a cyclone's central pressure, and the whole USGS aftershock
+    # probability table. The model already says it in one line, about the
+    # forecast track: *a forecast the client never receives is a forecast
+    # that does not exist*.
+    #
+    # `raw` stays what it is -- unbounded payload from a feed we do not
+    # control, for this backend's own use, out of `public()` and out of the
+    # journal. `details` is the opposite of that, and the bounds are the
+    # difference between the two:
+    #
+    #   * every key is DECLARED in `DETAIL_KEYS` for that kind. A source
+    #     cannot widen the contract by writing a new key: it has to come here
+    #     and name it, which is what keeps this from becoming a second `raw`;
+    #   * values are scalars, flat lists of scalars, or ONE level of flat
+    #     mapping (a probability row, a forecast day) -- never deeper;
+    #   * the whole thing is capped at DETAILS_MAX_BYTES serialized. 300
+    #     events land in the opening websocket snapshot and every byte is
+    #     paid for on a phone.
+    details: dict[str, Any] = Field(default_factory=dict)
+
     # filled by the deduplicator: several sources describe the same event
     cluster_id: str | None = None
     revision: int = 0
@@ -268,6 +496,16 @@ class Event(BaseModel):
         if value is None or value.tzinfo is not None:
             return value
         return value.replace(tzinfo=UTC)
+
+    @field_validator("details")
+    @classmethod
+    def _bounded_details(cls, value: Any, info: ValidationInfo) -> dict[str, Any]:
+        """The contract is enforced HERE, not in each of the twenty-five
+        sources that fill it: a bound a caller has to remember is a bound
+        that one caller will forget. `kind` is declared before `details`, so
+        it has already been validated by the time this runs."""
+        kind = info.data.get("kind") or Kind.OTHER
+        return clean_details(value, kind)
 
     @field_validator("instruction")
     @classmethod
@@ -362,6 +600,9 @@ class Event(BaseModel):
             self.place,
             self.severity.value,
             str(self.tsunami),
+            # A tier change is a real revision: it is what decides whether
+            # the event may alarm at all.
+            f"{self.official_tier}",
             # The END of the alert belongs here. Without it, a warning
             # re-issued with a later `ends` -- how NWS extends a tornado
             # warning, several times an hour -- looked identical to the one
@@ -399,6 +640,15 @@ class Event(BaseModel):
             # extended or upgraded rewrites what to do, and that rewrite is
             # the whole point of re-reading the alert.
             f"{self.instruction}|{self.response_type}|{self.description}",
+            # THE DETAILS. Same reason as the forecast and the felt reports
+            # above: `public()` sends them, so a change in them is a change
+            # on screen. GDACS revises its population exposure as the
+            # footprint is refined, the NWS raises `maxWindGust` on a
+            # re-issued severe-thunderstorm warning, and USGS recomputes the
+            # whole aftershock table at every `nextForecastTime`. Left out of
+            # the fingerprint, every one of those is a `noop` and the browser
+            # keeps the first numbers it was given.
+            json.dumps(self.details, sort_keys=True, default=str),
         ]
         # The EXTENT, when there is one: a warning re-drawn over a wider area
         # is the same alert covering more people. Appended only when present,
@@ -406,6 +656,18 @@ class Event(BaseModel):
         if self.bbox is not None:
             parts.append(",".join(f"{v:.3f}" for v in self.bbox))
         return hashlib.sha1("|".join(parts).encode()).hexdigest()[:12]
+
+    def add_details(self, **values: Any) -> None:
+        """Merge more `details` into an event already built, through the same
+        contract.
+
+        Pydantic does not re-validate on assignment and never sees a dict
+        mutated in place, so `event.details["x"] = y` would walk straight
+        past the allowlist and the size cap. Sources that enrich an event
+        after construction (the SWPC Kp peak, arriving from a second fetch)
+        come through here instead.
+        """
+        self.details = clean_details({**self.details, **values}, self.kind)
 
     def public(self) -> dict[str, Any]:
         """Payload sent to the browser (without `raw`, which is heavy)."""

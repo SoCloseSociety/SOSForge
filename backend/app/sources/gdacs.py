@@ -69,11 +69,13 @@ def parse_item(item: ET.Element) -> Event | None:
     event_type = (_text(item, "gdacs:eventtype") or "").upper()
     alert = (_text(item, "gdacs:alertlevel") or "").lower()
 
-    time = (
-        _parse_date(_text(item, "gdacs:fromdate"))
-        or _parse_date(_text(item, "pubDate"))
-        or datetime.now(UTC)
-    )
+    # No fallback to `now()`: an item whose two dates are both unreadable,
+    # stamped with the moment we read it, is a year-old drought arriving as
+    # breaking news above every live earthquake. It is dropped instead.
+    time = _parse_date(_text(item, "gdacs:fromdate")) or _parse_date(_text(item, "pubDate"))
+    if time is None:
+        log.warning("gdacs: item %s has no readable date, dropped", event_id)
+        return None
     # pubDate = latest GDACS publication. That is what freshness means: a
     # drought "ongoing" since July 2025 has a fromdate a year old but is not
     # current news.
@@ -119,8 +121,35 @@ def parse_item(item: ET.Element) -> Event | None:
         severity_text = (severity_node.text or "").strip() or None
         try:
             severity_value = float(severity_node.get("value") or "")
-        except ValueError:
+        except (TypeError, ValueError):
             severity_value = None
+
+    # The number GDACS exists to compute. It was parsed into `raw` and
+    # nothing ever read it, so the one source here that estimates HOW MANY
+    # PEOPLE ARE EXPOSED published a colour and a title instead.
+    population = _text(item, "gdacs:population")
+    population_node = item.find("gdacs:population", NS)
+    exposed = None
+    if population_node is not None:
+        try:
+            exposed = int(float(population_node.get("value") or ""))
+        except (TypeError, ValueError):
+            exposed = None
+
+    # `gdacs:todate` was never read at all, although every one of the 43
+    # `iscurrent=false` items of 2026-10-26 carried a past one. It is the
+    # event's own stated end: an alert that has run its course now leaves on
+    # its own word instead of waiting six hours for silence to notice.
+    #
+    # Only when GDACS states it AHEAD of its own publication, which is the
+    # one reading that cannot hurt: the live red cyclone ARNAB-26 was
+    # published at 01:51 with `todate` 12:00 the same day -- a real end, two
+    # hours of warning. An item re-published AFTER its own `todate` is
+    # contradicting itself; there `iscurrent` is the field that speaks (and
+    # `select` already withdraws it when it says false), and setting an
+    # expiry already in the past would retire a live alert on a stale field.
+    stated_end = _parse_date(_text(item, "gdacs:todate"))
+    expires = stated_end if stated_end is not None and stated_end > published else None
 
     return Event(
         # a GDACS event has several episodes: keep the eventid as the key so
@@ -140,10 +169,24 @@ def parse_item(item: ET.Element) -> Event | None:
         severity=_severity(kind, alert, severity_value, severity_text),
         # GDACS itself says whether the event is still current
         ongoing=(_text(item, "gdacs:iscurrent") or "").lower() == "true",
+        expires=expires,
         alert=alert or None,
         tsunami=kind is Kind.TSUNAMI,
         title=title,
         url=_text(item, "link"),
+        details={
+            # the exposure estimate, and GDACS's own words for the severity
+            "population_exposed": exposed,
+            "source_severity_text": severity_text or population or None,
+            # `severity_value` was mapped to `magnitude` for a quake and
+            # DISCARDED for everything else -- so a cyclone's wind in km/h,
+            # a wildfire's burnt area in hectares and a flood's magnitude all
+            # vanished, with their units, on the one source that publishes
+            # them in a machine-readable attribute.
+            "source_severity_value": severity_value if kind is not Kind.EARTHQUAKE else None,
+            "source_severity_unit": severity_unit if kind is not Kind.EARTHQUAKE else None,
+            "episode": _text(item, "gdacs:episodeid"),
+        },
         raw={
             "alertlevel": alert,
             "eventtype": event_type,

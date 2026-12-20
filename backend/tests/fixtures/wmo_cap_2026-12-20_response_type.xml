@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+    <identifier>urn:oid:2.49.0.1.840.0.70fc85ae10a50da8ec154cba57a1637eff533397.001.1</identifier>
+    <sender>w-nws.webmaster@noaa.gov</sender>
+    <sent>2026-12-19T16:08:00-08:00</sent>
+    <status>Actual</status>
+    <msgType>Alert</msgType>
+    <source>211803 v2.3.0</source>
+    <scope>Public</scope>
+    <code>IPAWSv1.0</code>
+    <info>
+        <language>en-US</language>
+        <category>Met</category>
+        <event>Flood Watch</event>
+        <responseType>Prepare</responseType>
+        <urgency>Future</urgency>
+        <severity>Severe</severity>
+        <certainty>Possible</certainty>
+        <eventCode>
+            <valueName>SAME</valueName>
+            <value>FLA</value>
+        </eventCode>
+        <eventCode>
+            <valueName>NationalWeatherService</valueName>
+            <value>FLA</value>
+        </eventCode>
+        <effective>2026-12-19T16:08:00-08:00</effective>
+        <onset>2026-12-20T14:39:00-08:00</onset>
+        <expires>2026-12-20T12:00:00-08:00</expires>
+        <senderName>NWS Portland OR</senderName>
+        <headline>Flood Watch issued December 19 at 4:08PM PST by NWS Portland OR</headline>
+        <description>...The National Weather Service in Portland has issued a Flood Watch
+for the following rivers in Oregon...
+
+Siletz River at Siletz affecting Central Oregon Coast Range
+Lowlands and Central Coast of Oregon zones.
+
+Johnson Creek at Sycamore affecting Inner Portland Metro zone.
+
+* WHAT...Flooding is possible.
+
+* WHERE...Siletz River at Siletz.
+
+* WHEN...From Sunday afternoon until further notice.
+
+* IMPACTS...At 16.0 feet, expect minor lowland flooding and minor
+flooding of some structures and roads along the Siletz River.
+Flooding may be exacerbated during high tide.
+
+* ADDITIONAL DETAILS...
+- At 3:30 PM PST Saturday the stage was 8.9 feet.
+- Forecast...Flood stage may be reached early tomorrow afternoon.
+- Flood stage is 16.0 feet.
+- http://www.weather.gov/safety/flood
+</description>
+        <instruction>
+
+If you are in the watch area, remain alert to possible flooding.
+
+Residents and those with interests near the river should monitor
+rising water levels and be prepared for possible Flood Warnings.
+
+Additional information is available at www.weather.gov.
+
+The next statement will be issued Sunday afternoon at noon PST.</instruction>
+        <web>http://www.weather.gov</web>
+        <parameter>
+            <valueName>AWIPSidentifier</valueName>
+            <value>FFAPQR</value>
+        </parameter>
+        <parameter>
+            <valueName>WMOidentifier</valueName>
+            <value>WGUS66 KPQR 200008</value>
+        </parameter>
+        <parameter>
+            <valueName>NWSheadline</valueName>
+            <value>FLOOD WATCH IN EFFECT FROM SUNDAY AFTERNOON UNTIL FURTHER NOTICE</value>
+        </parameter>
+        <parameter>
+            <valueName>BLOCKCHANNEL</valueName>
+            <value>EAS</value>
+        </parameter>
+        <parameter>
+            <valueName>BLOCKCHANNEL</valueName>
+            <value>NWEM</value>
+        </parameter>
+        <parameter>
+            <valueName>EAS-ORG</valueName>
+            <value>WXR</value>
+        </parameter>
+        <parameter>
+            <valueName>VTEC</valueName>
+            <value>/O.NEW.KPQR.FL.A.0006.261220T2239Z-000000T0000Z/</value>
+        </parameter>
+        <parameter>
+            <valueName>BLOCKCHANNEL</valueName>
+            <value>CMAS</value>
+        </parameter>
+        <area>
+            <areaDesc>Central Coast of Oregon; Central Oregon Coast Range Lowlands</areaDesc>
+            <polygon>44.89,-123.98 44.89,-123.9 44.85,-123.93 44.81,-123.9 44.8,-123.89 44.75,-123.89 44.75,-123.79 44.71,-123.79 44.71,-123.95 44.78,-123.95 44.8,-124.02 44.89,-123.98</polygon>
+            <geocode>
+                <valueName>SAME</valueName>
+                <value>041041</value>
+            </geocode>
+            <geocode>
+                <valueName>SAME</valueName>
+                <value>041039</value>
+            </geocode>
+            <geocode>
+                <valueName>SAME</valueName>
+                <value>041003</value>
+            </geocode>
+            <geocode>
+                <valueName>SAME</valueName>
+                <value>041053</value>
+            </geocode>
+            <geocode>
+                <valueName>UGC</valueName>
+                <value>ORZ103</value>
+            </geocode>
+            <geocode>
+                <valueName>UGC</valueName>
+                <value>ORZ105</value>
+            </geocode>
+        </area>
+    </info>
+</alert>

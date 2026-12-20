@@ -1,0 +1,755 @@
+{
+ "_captured": "2026-12-20T06:10Z, verbatim excerpts of the live responses",
+ "usgs_feature": {
+  "type": "Feature",
+  "properties": {
+   "mag": 0.93,
+   "place": "21 km ENE of Pine Valley, CA",
+   "time": 1797728178540,
+   "updated": 1797728384411,
+   "tz": null,
+   "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41592560",
+   "detail": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/ci41592560.geojson",
+   "felt": null,
+   "cdi": null,
+   "mmi": null,
+   "alert": null,
+   "status": "automatic",
+   "tsunami": 0,
+   "sig": 13,
+   "net": "ci",
+   "code": "41592560",
+   "ids": ",ci41592560,",
+   "sources": ",ci,",
+   "types": ",nearby-cities,origin,phase-data,",
+   "nst": 27,
+   "dmin": 0.0402,
+   "rms": 0.18,
+   "gap": 53,
+   "magType": "ml",
+   "type": "earthquake",
+   "title": "M 0.9 - 21 km ENE of Pine Valley, CA"
+  },
+  "geometry": {
+   "type": "Point",
+   "coordinates": [
+    -116.33667,
+    32.92567,
+    13.28
+   ]
+  },
+  "id": "ci41592560"
+ },
+ "geonet_features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     173.136672974,
+     -43.087387085
+    ]
+   },
+   "properties": {
+    "publicID": "2026p952269",
+    "time": "2026-12-19T08:09:04.279Z",
+    "depth": 26.685564041137695,
+    "magnitude": 3.5383605679726466,
+    "mmi": 3,
+    "locality": "30 km south of Cheviot",
+    "quality": "best"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     169.790145874,
+     -38.830013275
+    ]
+   },
+   "properties": {
+    "publicID": "2026p949466",
+    "time": "2026-12-18T07:14:41.232Z",
+    "depth": 750,
+    "magnitude": 5.295302407516018,
+    "mmi": 3,
+    "locality": "370 km west of New Plymouth",
+    "quality": "deleted"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     175.492843628,
+     -38.917575836
+    ]
+   },
+   "properties": {
+    "publicID": "2026p905652",
+    "time": "2026-12-02T02:11:24.135Z",
+    "depth": 5,
+    "magnitude": 3.24097776121862,
+    "mmi": 3,
+    "locality": "15 km east of Taumarunui",
+    "quality": "automatic"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     176.966583252,
+     -39.795917511
+    ]
+   },
+   "properties": {
+    "publicID": "2026p901911",
+    "time": "2026-11-30T16:58:22.647Z",
+    "depth": 23.834333419799805,
+    "magnitude": 2.7771114858239754,
+    "mmi": 3,
+    "locality": "15 km south-east of Hastings",
+    "quality": "preliminary"
+   }
+  }
+ ],
+ "cenc_payload": {
+  "No1": {
+   "type": "reviewed",
+   "EventID": "CC.20261220060430.7",
+   "time": "2026-12-20 05:36:22",
+   "ReportTime": "2026-12-20 06:04:37",
+   "location": "土耳其",
+   "placeName": "土耳其",
+   "magnitude": "5.5",
+   "depth": "10",
+   "latitude": "38.95",
+   "longitude": "43.75",
+   "intensity": "7"
+  },
+  "No2": {
+   "type": "reviewed",
+   "EventID": "CD.20261219030507.960",
+   "time": "2026-12-19 03:05:07",
+   "ReportTime": "2026-12-19 03:10:52",
+   "location": "西藏那曲市巴青县",
+   "placeName": "西藏那曲市巴青县",
+   "magnitude": "3.0",
+   "depth": "10",
+   "latitude": "32.31",
+   "longitude": "93.87",
+   "intensity": "4"
+  }
+ },
+ "bmkg_autogempa": {
+  "Infogempa": {
+   "gempa": {
+    "Tanggal": "19 Des 2026",
+    "Jam": "13:03:03 WIB",
+    "DateTime": "2026-12-19T06:03:03+00:00",
+    "Coordinates": "-4.92,130.44",
+    "Lintang": "4.92 LS",
+    "Bujur": "130.44 BT",
+    "Magnitude": "5.9",
+    "Kedalaman": "15 km",
+    "Wilayah": "Pusat gempa berada di laut 201 km barat daya Seram Bagian Timur",
+    "Potensi": "Gempa ini dirasakan untuk diteruskan pada masyarakat",
+    "Dirasakan": "II-III Banda",
+    "Shakemap": "20261219130303.mmi.jpg"
+   }
+  }
+ },
+ "bmkg_gempadirasakan": {
+  "Infogempa": {
+   "gempa": [
+    {
+     "Tanggal": "19 Des 2026",
+     "Jam": "13:03:03 WIB",
+     "DateTime": "2026-12-19T06:03:03+00:00",
+     "Coordinates": "-4.92,130.44",
+     "Lintang": "4.92 LS",
+     "Bujur": "130.44 BT",
+     "Magnitude": "5.9",
+     "Kedalaman": "15 km",
+     "Wilayah": "Pusat gempa berada di laut 201 km barat daya Seram Bagian Timur",
+     "Dirasakan": "II-III Banda"
+    },
+    {
+     "Tanggal": "18 Des 2026",
+     "Jam": "18:39:42 WIB",
+     "DateTime": "2026-12-18T11:39:42+00:00",
+     "Coordinates": "-8.05,110.41",
+     "Lintang": "8.05 LS",
+     "Bujur": "110.41 BT",
+     "Magnitude": "3.1",
+     "Kedalaman": "11 km",
+     "Wilayah": "Pusat gempa berada di darat 18 km selatan Bantul",
+     "Dirasakan": "II Pacitan"
+    },
+    {
+     "Tanggal": "18 Des 2026",
+     "Jam": "14:06:49 WIB",
+     "DateTime": "2026-12-18T07:06:49+00:00",
+     "Coordinates": "-9.74,121.39",
+     "Lintang": "9.74 LS",
+     "Bujur": "121.39 BT",
+     "Magnitude": "6.8",
+     "Kedalaman": "98 km",
+     "Wilayah": "Pusat gempa berada di laut 103 km barat laut Saburaijua",
+     "Dirasakan": "IV-V Saburaijua, IV Kab. Sumba Timur, III-IV Kab. Bima, III-IV Kota Bima, III-IV Kab. Sumbawa, III-IV Kab. Sumbawa Barat, III-IV Kab. Lombok Timur, III-IV Kab. Lombok Utara, III-IV Kota Mataram, III-IV Kab. Lombok Tengah, III-IV Kab. Ende, III Kab. Manggarai Barat, III Kab. Manggarai, III Kab. Sikka, III Kab. Rote, III Kab. Lembata, III Kab. Kupang, III Kota Kupang, II-III Kab. Sumba Barat Daya, II-III Denpasar, II Kab. Timor Tengah Selatan"
+    }
+   ]
+  }
+ },
+ "nws_zone": {
+  "@context": {
+   "@version": "1.1"
+  },
+  "id": "https://api.weather.gov/zones/county/TXC113",
+  "type": "Feature",
+  "geometry": {
+   "type": "Polygon",
+   "coordinates": [
+    [
+     [
+      -96.966995,
+      32.989113
+     ],
+     [
+      -96.892296,
+      32.98801
+     ],
+     [
+      -96.858795,
+      32.987812
+     ],
+     [
+      -96.847794,
+      32.987614
+     ],
+     [
+      -96.844696,
+      32.988411
+     ],
+     [
+      -96.842598,
+      32.987511
+     ],
+     [
+      -96.828896,
+      32.987411
+     ],
+     [
+      -96.820297,
+      32.987114
+     ],
+     [
+      -96.796494,
+      32.986713
+     ],
+     [
+      -96.788597,
+      32.986813
+     ],
+     [
+      -96.768097,
+      32.986412
+     ],
+     [
+      -96.757698,
+      32.986412
+     ],
+     [
+      -96.743896,
+      32.985912
+     ],
+     [
+      -96.739395,
+      32.986111
+     ],
+     [
+      -96.728699,
+      32.985813
+     ],
+     [
+      -96.710899,
+      32.985714
+     ],
+     [
+      -96.699699,
+      32.98521
+     ],
+     [
+      -96.692795,
+      32.985111
+     ],
+     [
+      -96.684898,
+      32.985313
+     ],
+     [
+      -96.665298,
+      32.98521
+     ],
+     [
+      -96.637894,
+      32.984314
+     ],
+     [
+      -96.601494,
+      32.983913
+     ],
+     [
+      -96.5345,
+      32.982613
+     ],
+     [
+      -96.525993,
+      32.982613
+     ],
+     [
+      -96.516594,
+      32.982311
+     ],
+     [
+      -96.516998,
+      32.975811
+     ],
+     [
+      -96.516998,
+      32.959011
+     ],
+     [
+      -96.517395,
+      32.929913
+     ],
+     [
+      -96.517494,
+      32.923111
+     ],
+     [
+      -96.5177,
+      32.920212
+     ],
+     [
+      -96.5177,
+      32.913914
+     ],
+     [
+      -96.518097,
+      32.899212
+     ],
+     [
+      -96.518097,
+      32.889412
+     ],
+     [
+      -96.518394,
+      32.878513
+     ],
+     [
+      -96.518295,
+      32.875813
+     ],
+     [
+      -96.5187,
+      32.856812
+     ],
+     [
+      -96.518997,
+      32.813812
+     ],
+     [
+      -96.519493,
+      32.777714
+     ],
+     [
+      -96.521095,
+      32.688412
+     ],
+     [
+      -96.522095,
+      32.605812
+     ],
+     [
+      -96.522499,
+      32.589012
+     ],
+     [
+      -96.522697,
+      32.57011
+     ],
+     [
+      -96.523094,
+      32.555111
+     ],
+     [
+      -96.523094,
+      32.54541
+     ],
+     [
+      -96.529495,
+      32.544712
+     ],
+     [
+      -96.533295,
+      32.545311
+     ],
+     [
+      -96.578094,
+      32.545612
+     ],
+     [
+      -96.6007,
+      32.545612
+     ],
+     [
+      -96.625999,
+      32.545914
+     ],
+     [
+      -96.631096,
+      32.545811
+     ],
+     [
+      -96.751495,
+      32.546814
+     ],
+     [
+      -96.8405,
+      32.547211
+     ],
+     [
+      -96.877899,
+      32.54771
+     ],
+     [
+      -96.9254,
+      32.547813
+     ],
+     [
+      -96.965599,
+      32.548111
+     ],
+     [
+      -96.976898,
+      32.548012
+     ],
+     [
+      -97.0196,
+      32.548313
+     ],
+     [
+      -97.030495,
+      32.548611
+     ],
+     [
+      -97.037796,
+      32.548611
+     ],
+     [
+      -97.038399,
+      32.555813
+     ],
+     [
+      -97.037895,
+      32.572914
+     ],
+     [
+      -97.037598,
+      32.596413
+     ],
+     [
+      -97.037598,
+      32.622211
+     ],
+     [
+      -97.0373,
+      32.627312
+     ],
+     [
+      -97.036095,
+      32.720413
+     ],
+     [
+      -97.035797,
+      32.734314
+     ],
+     [
+      -97.0355,
+      32.738811
+     ],
+     [
+      -97.035698,
+      32.744614
+     ],
+     [
+      -97.0355,
+      32.751011
+     ],
+     [
+      -97.035095,
+      32.756813
+     ],
+     [
+      -97.035095,
+      32.773113
+     ],
+     [
+      -97.034096,
+      32.816513
+     ],
+     [
+      -97.033096,
+      32.875214
+     ],
+     [
+      -97.032997,
+      32.902611
+     ],
+     [
+      -97.032593,
+      32.929813
+     ],
+     [
+      -97.032593,
+      32.958111
+     ],
+     [
+      -97.032394,
+      32.984711
+     ],
+     [
+      -97.032295,
+      32.989311
+     ],
+     [
+      -96.989296,
+      32.989311
+     ],
+     [
+      -96.966995,
+      32.989113
+     ]
+    ]
+   ]
+  },
+  "properties": {
+   "@id": "https://api.weather.gov/zones/county/TXC113",
+   "@type": "wx:Zone",
+   "id": "TXC113",
+   "type": "county",
+   "name": "Dallas",
+   "effectiveDate": "2026-04-16T18:00:00+00:00",
+   "expirationDate": "2200-01-01T00:00:00+00:00",
+   "state": "TX",
+   "forecastOffice": "https://api.weather.gov/offices/FWD",
+   "gridIdentifier": "FWD",
+   "awipsLocationIdentifier": "FWD",
+   "cwa": [
+    "FWD"
+   ],
+   "forecastOffices": [
+    "https://api.weather.gov/offices/FWD"
+   ],
+   "timeZone": [
+    "America/Chicago"
+   ],
+   "observationStations": [],
+   "radarStation": null
+  }
+ },
+ "isigmet": [
+  {
+   "icaoId": "SEQU",
+   "firId": "SEFG",
+   "firName": "SEFG GUAYAQUIL",
+   "receiptTime": "2026-12-19T19:28:25.833Z",
+   "validTimeFrom": 1797708480,
+   "validTimeTo": 1797730080,
+   "seriesId": "A4",
+   "hazard": "VA",
+   "qualifier": "ERUPTION MT REVENTADOR",
+   "base": 0,
+   "top": 14000,
+   "geom": "AREA",
+   "coords": [
+    {
+     "lon": -77.917,
+     "lat": 0.117
+    },
+    {
+     "lon": -77.65,
+     "lat": -0.067
+    },
+    {
+     "lon": -77.667,
+     "lat": -0.083
+    },
+    {
+     "lon": -78,
+     "lat": 0.017
+    },
+    {
+     "lon": -77.917,
+     "lat": 0.117
+    }
+   ],
+   "dir": "NW",
+   "spd": "5",
+   "chng": null,
+   "rawSigmet": "WVEQ31 SEQU 191928\nSEFG SIGMET A4 VALID 191928/200128 SEGU-\nSEFG GUAYAQUIL FIR VA ERUPTION MT REVENTADOR PSN S0004 W07739\nVA CLD OBS AT 1850Z WI N0007 W07755 - S0004 W07739 - S0005 W07740 -\nN0001 W07800 - N0007 W07755 SFC/FL140 MOV NW 5KT\nFCST AT 0100Z WI N0008 W07755 - S0005 W07738 - S0005 W07740 - N0001\nW07800 - N0008 W07755="
+  },
+  {
+   "icaoId": "SEQU",
+   "firId": "SEFG",
+   "firName": "SEFG GUAYAQUIL",
+   "receiptTime": "2026-12-19T19:28:25.838Z",
+   "validTimeFrom": 1797708480,
+   "validTimeTo": 1797730080,
+   "seriesId": "A4F",
+   "hazard": "VA",
+   "qualifier": "ERUPTION MT REVENTADOR",
+   "base": 0,
+   "top": 14000,
+   "geom": "AREA",
+   "coords": [
+    {
+     "lon": -77.917,
+     "lat": 0.133
+    },
+    {
+     "lon": -77.633,
+     "lat": -0.083
+    },
+    {
+     "lon": -77.667,
+     "lat": -0.083
+    },
+    {
+     "lon": -78,
+     "lat": 0.017
+    },
+    {
+     "lon": -77.917,
+     "lat": 0.133
+    }
+   ],
+   "dir": "NW",
+   "spd": "5",
+   "chng": null,
+   "rawSigmet": "WVEQ31 SEQU 191928\nSEFG SIGMET A4 VALID 191928/200128 SEGU-\nSEFG GUAYAQUIL FIR VA ERUPTION MT REVENTADOR PSN S0004 W07739\nVA CLD OBS AT 1850Z WI N0007 W07755 - S0004 W07739 - S0005 W07740 -\nN0001 W07800 - N0007 W07755 SFC/FL140 MOV NW 5KT\nFCST AT 0100Z WI N0008 W07755 - S0005 W07738 - S0005 W07740 - N0001\nW07800 - N0008 W07755="
+  },
+  {
+   "icaoId": "MHTG",
+   "firId": "MHTG",
+   "firName": "MHCC CENTRAL AMERICAN",
+   "receiptTime": "2026-12-19T20:13:33.212Z",
+   "validTimeFrom": 1797711000,
+   "validTimeTo": 1797732600,
+   "seriesId": "B4",
+   "hazard": "VA",
+   "qualifier": "SANTA MARIA",
+   "base": 0,
+   "top": 13000,
+   "geom": "AREA",
+   "coords": [
+    {
+     "lon": -91.733,
+     "lat": 14.917
+    },
+    {
+     "lon": -91.533,
+     "lat": 14.767
+    },
+    {
+     "lon": -91.55,
+     "lat": 14.733
+    },
+    {
+     "lon": -91.8,
+     "lat": 14.833
+    },
+    {
+     "lon": -91.733,
+     "lat": 14.917
+    }
+   ],
+   "dir": "NW",
+   "spd": "5",
+   "chng": null,
+   "rawSigmet": "WVHO31 MHTG 192010\nMHTG SIGMET B4 VALID 192010/200210 MHTG-\nMHCC CENTRAL AMERICAN FIR VA SANTA MARIA PSN N1445 W09133\nVA CLD OBS AT 1930Z SFC/FL130 N1455 W09144 - N1446 W09132\n- N1444 W09133 - N1450 W09148 - N1455 W09144 MOV NW 5KT \nFCST 0130Z VA CLD SFC/FL130 N1458 W09142 - N1446 W09132 - \nN1444 W09133 - N1453 W09147 - N1458 W09142="
+  }
+ ],
+ "eonet_events": {
+  "events": [
+   {
+    "id": "EONET_27089",
+    "title": "Whakaari/White Island Volcano, New Zealand",
+    "description": null,
+    "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_27089",
+    "closed": null,
+    "categories": [
+     {
+      "id": "volcanoes",
+      "title": "Volcanoes"
+     }
+    ],
+    "sources": [
+     {
+      "id": "SIVolcano",
+      "url": "https://volcano.si.edu/volcano.cfm?vn=241040"
+     }
+    ],
+    "geometry": [
+     {
+      "magnitudeValue": null,
+      "magnitudeUnit": null,
+      "date": "2026-10-30T00:00:00Z",
+      "type": "Point",
+      "coordinates": [
+       177.18,
+       -37.52
+      ]
+     }
+    ]
+   },
+   {
+    "id": "EONET_27297",
+    "title": "Prescribed Fire TPR Texas Point RX, Jefferson, Texas",
+    "description": null,
+    "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_27297",
+    "closed": null,
+    "categories": [
+     {
+      "id": "wildfires",
+      "title": "Wildfires"
+     }
+    ],
+    "sources": [
+     {
+      "id": "IRWIN",
+      "url": "https://irwin.doi.gov/observer/incidents/2026-TXTPR-000061"
+     }
+    ],
+    "geometry": [
+     {
+      "magnitudeValue": 2166.0,
+      "magnitudeUnit": "acres",
+      "date": "2026-12-15T16:30:00Z",
+      "type": "Point",
+      "coordinates": [
+       -93.939825,
+       29.692123
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

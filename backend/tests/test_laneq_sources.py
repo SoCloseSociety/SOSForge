@@ -211,12 +211,31 @@ def test_a_green_gdacs_quake_is_graded_on_its_magnitude_too():
 # ------------------------------------------------------------------ memory
 
 
+def _recent_ingv_feature() -> dict:
+    """The real INGV feature, re-dated to a few hours ago.
+
+    `IngvSource.persist()` deliberately forgets origins older than seven
+    days: INGV re-identifies an event days later, not months later, and a
+    memory that never forgets grows forever. So a fixture pinned to an
+    ABSOLUTE date is a time bomb -- this test was written on 2026-10-28
+    against a quake of the 25th, passed for three days, and then failed
+    every day after. The timestamp is the one value that must move; the
+    id, the author, the position and the magnitude stay exactly as INGV
+    served them. Keep it relative.
+    """
+    feature = json.loads(json.dumps(REAL["ingv_feature_47630362"]))
+    recent = datetime.now(UTC) - timedelta(hours=6)
+    # INGV writes a naive ISO timestamp, no offset, and it is UTC
+    feature["properties"]["time"] = recent.replace(tzinfo=None).isoformat()
+    return feature
+
+
 def test_phivolcs_and_ingv_remember_across_a_restart(tmp_path, monkeypatch):
     from app.sources.base import Source
 
     monkeypatch.setattr(Source, "memory_path", lambda self: tmp_path / f"memory-{self.name}.json")
     ingv = IngvSource()
-    ingv.parse_payload({"features": [REAL["ingv_feature_47630362"]]})
+    ingv.parse_payload({"features": [_recent_ingv_feature()]})
     ingv.persist()
     restarted = IngvSource()
     restarted.restore()

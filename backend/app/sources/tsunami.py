@@ -85,14 +85,17 @@ def _text(node: ET.Element, path: str) -> str | None:
     return found.text.strip() if found is not None and found.text else None
 
 
-def _parse_time(value: str | None) -> datetime:
-    if value:
-        try:
-            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
-        except ValueError:
-            pass
-    return datetime.now(UTC)
+def _parse_time(value: str | None) -> datetime | None:
+    """No fallback to `now()`: a bulletin whose `updated` cannot be read,
+    stamped with the moment we read it, is a week-old statement arriving as
+    breaking news at the top of the feed. The entry is dropped instead."""
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def text_bulletin_link(entry: ET.Element) -> str | None:
@@ -139,6 +142,11 @@ def parse_entry(entry: ET.Element, center: str) -> Event | None:
     if not entry_id:
         return None
 
+    time = _parse_time(_text(entry, "atom:updated"))
+    if time is None:
+        log.warning("tsunami %s: entry %s has no readable time, dropped", center, entry_id)
+        return None
+
     summary = strip_markup(_inner_xml(entry.find("atom:summary", NS)))
     match = RE_CATEGORY.search(summary)
     category = (match.group(1) if match else "information").lower()
@@ -177,7 +185,7 @@ def parse_entry(entry: ET.Element, center: str) -> Event | None:
         source="tsunami",
         source_id=entry_id,
         kind=Kind.TSUNAMI,
-        time=_parse_time(_text(entry, "atom:updated")),
+        time=time,
         lat=lat,
         lon=lon,
         magnitude=magnitude,
@@ -192,6 +200,12 @@ def parse_entry(entry: ET.Element, center: str) -> Event | None:
         alert=category,
         title=f"Tsunami {category.upper()} -- {place}",
         url=link,
+        # Which centre spoke, and in what register. No `expires` here: these
+        # bulletins state no end -- a warning runs until a centre supersedes
+        # or lifts it, and inventing a ceiling would be this product putting
+        # words in a warning centre's mouth. (JMA's tsunami list is the one
+        # that needed a ceiling, and it has one, for a measured reason.)
+        details={"centre": CENTER_NAMES.get(center, center), "category": category},
         raw={
             "center": CENTER_NAMES.get(center, center),
             "category": category,
@@ -246,7 +260,7 @@ class TsunamiSource(Source):
                             if link:
                                 apply_bulletin(
                                     event,
-                                    await self.bulletins.get(client, link, event.time),
+                                    await self.bulletins.get(client, link, event.time, self.health),
                                 )
                             seen += 1
                             await emit(event)

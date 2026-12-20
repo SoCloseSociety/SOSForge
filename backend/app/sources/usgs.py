@@ -83,6 +83,32 @@ def parse_feature(feature: dict) -> Event | None:
         alert=props.get("alert"),
         title=props.get("title") or f"M {mag} -- {place}",
         url=props.get("url"),
+        # Everything below is already in the bytes of every poll and reached
+        # no client: `public()` strips `raw`, and these never had a home
+        # anywhere else. Zero extra requests.
+        #
+        # `sig` especially: USGS's own significance score folds magnitude,
+        # felt reports and estimated impact into one number, which makes it
+        # the best ranking signal in the whole payload -- and this product
+        # was ranking on magnitude alone while carrying it.
+        #
+        # The rest is the SOLUTION QUALITY, and it is what tells a reader
+        # whether to believe the position: `nst` how many stations saw it,
+        # `gap` the largest azimuthal gap between them (above ~180 deg the
+        # epicentre is poorly constrained), `dmin` how far the nearest
+        # station was, `rms` the fit of the arrival times.
+        details={
+            "significance": _int(props.get("sig")),
+            "station_count": _int(props.get("nst")),
+            "azimuthal_gap": _number(props.get("gap")),
+            "min_distance_deg": _number(props.get("dmin")),
+            "rms": _number(props.get("rms")),
+            "network": props.get("net"),
+            "product_types": sorted(
+                p for p in str(props.get("types") or "").split(",") if p.strip()
+            )
+            or None,
+        },
         raw={
             **feature,
             # kept, because it IS information -- an oceanic event large enough
