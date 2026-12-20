@@ -1,0 +1,1 @@
+{"type": "error", "code": "bad_tick", "reason": "tick only takes lite -- got 'full'", "server_time": "2026-10-27T13:14:14.896368+00:00"}

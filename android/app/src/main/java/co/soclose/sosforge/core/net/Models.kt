@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 
 /**
  * The hazard kinds of the backend (backend/app/models/event.py `Kind`), plus OTHER for a value this
@@ -30,6 +31,13 @@ enum class Severity(val key: String, val rank: Int) {
     companion object {
         fun of(key: String?): Severity = entries.firstOrNull { it.key == key } ?: INFO
     }
+
+    /**
+     * One rung down, INFO at the bottom. What a FILTERED socket asks the server for: the escalation
+     * rule needs a memory of events seen BELOW the floor, and a server filtering at the same floor
+     * never populates it (spec item 20).
+     */
+    fun oneBelow(): Severity = entries[maxOf(0, rank - 1)]
 }
 
 /**
@@ -48,6 +56,13 @@ data class SosEvent(
     @SerialName("updated_at") val updatedAt: String? = null,
     val lat: Double? = null,
     val lon: Double? = null,
+    /**
+     * `[west, south, east, north]` of the warned AREA, when the source published a shape: NWS polygons
+     * and UGC zones, WMO CAP areas, UK Meteoalarm polygons, ash SIGMETs. Read as a raw element and
+     * validated by [boxOf], never as a typed list: a server that one day writes it differently must
+     * cost us the box, not the whole event.
+     */
+    val bbox: JsonElement? = null,
     @SerialName("depth_km") val depthKm: Double? = null,
     val magnitude: Double? = null,
     @SerialName("mag_type") val magType: String? = null,
@@ -74,6 +89,14 @@ data class SosEvent(
     val title: String = "",
     val url: String? = null,
     @SerialName("forecast_track") val forecastTrack: JsonElement? = null,
+    /**
+     * The source's own extra measurements (backend `Event.details`): GDACS population exposure, the NWS
+     * impact tags, the aftershock probability table, an ash plume's height, a cyclone's central
+     * pressure, the CAP severity/urgency/certainty triplet verbatim. Read TOLERANTLY by [Details]:
+     * every key optional, unknown keys ignored, never fatal -- 0.1.4 may meet a server that predates
+     * the field, and an older server must keep working.
+     */
+    val details: JsonElement? = null,
     @SerialName("cluster_id") val clusterId: String? = null,
     val revision: Int = 0,
 ) {
@@ -83,6 +106,34 @@ data class SosEvent(
     /** A position is only a position inside the globe (lesson 15: a wrong place is worse than none). */
     val hasPosition: Boolean
         get() = lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0
+
+    /**
+     * The warned area's box as four finite degrees `[west, south, east, north]`, or null. `west > east`
+     * is legal: the box crosses the antimeridian. Anything else (three numbers, a string, an inverted
+     * latitude) is no box at all -- the point, or nothing, decides instead.
+     */
+    val boxOf: List<Double>?
+        get() {
+            val arr = bbox as? JsonArray ?: return null
+            if (arr.size != 4) return null
+            val v = arr.map { (it as? JsonPrimitive)?.doubleOrNull ?: return null }
+            if (v.any { !it.isFinite() }) return null
+            val (w, s, e, n) = v
+            if (s !in -90.0..90.0 || n !in -90.0..90.0 || s > n) return null
+            if (w !in -180.0..180.0 || e !in -180.0..180.0) return null
+            return v
+        }
+
+    /** True when the event says WHERE at all: a box, or a point. */
+    val hasArea: Boolean get() = boxOf != null || hasPosition
+
+    /**
+     * The country name the source published, when it named one without an ISO code. The UI reads
+     * `countryCode` first (it is what a flag and a translation need); this is the fallback, because
+     * half the traps in CLAUDE.md are sources that name a country and never code it -- and an event
+     * with a country name and no code used to show no country at all.
+     */
+    val countryName: String? get() = country?.trim()?.takeIf { it.isNotEmpty() }
 
     /** The event's own instant in epoch ms, or null when the stamp is unreadable (never "now"). */
     val timeMs: Long? get() = Iso.ms(time)
@@ -112,10 +163,24 @@ data class Stats(
     @SerialName("server_time") val serverTime: String? = null,
 )
 
-/** One source as `/api/sources` and the tick describe it (`mode` only on the REST route). */
+/** One feed of a multi-feed source that is failing RIGHT NOW (backend SourceHealth.failed_feeds). */
+@Serializable
+data class FailedFeed(val feed: String = "", val error: String? = null)
+
+/**
+ * One source as `/api/sources` and the tick describe it (`mode` only on the REST route). Production
+ * sends FOURTEEN fields there, counted on the verbatim capture of 2026-12-20 (thirteen in the tick,
+ * which omits `mode`); 0.1.3 declared nine and showed six, which cost two things:
+ *  - five of 33 sources (`imo`, `imo-volcano`, `jma-volcano`, `ncs`, `usdm`) rendered as raw lowercase
+ *    keys, because the app's own table had 29 entries -- while [label] carries the display name;
+ *  - a HALF-DEAD source showed plain green "Up". CLAUDE.md is explicit that such a source
+ *    *"is `degraded` with its name in `failed_feeds`, never plain green"*.
+ */
 @Serializable
 data class SourceHealth(
     val name: String,
+    /** The server's own display name. Absent on an older server: fall back to the app's table. */
+    val label: String? = null,
     val connected: Boolean = false,
     @SerialName("last_ok") val lastOk: String? = null,
     @SerialName("last_error") val lastError: String? = null,
@@ -124,7 +189,26 @@ data class SourceHealth(
     val ingested: Long? = null,
     val errors: Long? = null,
     val mode: String? = null,
-)
+    /** Connected, but one or more of its feeds is failing: amber, never green. */
+    val degraded: Boolean = false,
+    @SerialName("failed_feeds") val failedFeeds: List<FailedFeed> = emptyList(),
+    /**
+     * The freshness triple (backend/app/sources/base.py, and CLAUDE.md's "Source health freshness"):
+     *  - [lastEventAt]: first-seen time of an event never handed over before. Re-listing is not news.
+     *  - [newestEventTime]: the newest event's OWN time, so how recent the source's data is.
+     *  - [lastDeliveryAt]: the last poll that returned anything at all. Diagnostics only.
+     * `last_ok` alone (all 0.1.3 showed) is true of a source that has returned nothing for two days.
+     */
+    @SerialName("last_event_at") val lastEventAt: String? = null,
+    @SerialName("newest_event_time") val newestEventTime: String? = null,
+    @SerialName("last_delivery_at") val lastDeliveryAt: String? = null,
+) {
+    /** Up, degraded or down: the three states the pill must be able to say. */
+    val up: Boolean get() = connected && !degraded
+
+    /** The names of the feeds failing right now, for the one line that says which half is dead. */
+    val failedNames: List<String> get() = failedFeeds.map { it.feed }.filter { it.isNotBlank() }
+}
 
 /**
  * `GET /api/events`. The legacy body is `count, server_time, events`. The v2 body (integration branch
@@ -209,6 +293,12 @@ data class ApiVersion(val api: JsonElement? = null, val features: List<String> =
         const val GUIDANCE = "guidance"
         const val ESCALATED = "escalated"
         const val SNAPSHOT_CHUNKED = "snapshot_chunked"
+        /** lane P: `/ws?tick=lite`, a tick without `sources`, and `sources` messages when they change. */
+        const val TICK_LITE = "tick_lite"
+        /** `GET /api/place`: the per-location briefing (22 blocks). */
+        const val PLACE = "place"
+        /** `GET /api/climate`: the climate indicators. Read by no screen yet (round 4). */
+        const val CLIMATE = "climate"
         val NONE = ApiVersion(null, emptyList())
     }
 }
@@ -288,6 +378,142 @@ object GuidanceReader {
 
     /** True when the element says `needs_review` (kept for the UI to say "translation pending"). */
     fun needsReview(el: JsonObject): Boolean = (el["needs_review"] as? JsonPrimitive)?.booleanOrNull == true
+}
+
+/** One readable line of [SosEvent.details]: its key as the server wrote it, and its value as text. */
+data class DetailLine(val key: String, val value: String, val rows: List<String> = emptyList())
+
+/**
+ * [SosEvent.details], read TOLERANTLY. Twenty-five source modules parse figures no client has ever
+ * seen (GDACS population exposure, the NWS impact tags, the aftershock probability table, an ash
+ * plume's height, a cyclone's central pressure, the CAP triplet verbatim) and the backend now
+ * publishes them under `details`.
+ *
+ * Every field is optional, every unknown key is kept (shown with its own name rather than dropped),
+ * and NOTHING here throws: 0.1.4 may meet a server that predates the field, and a server that adds a
+ * key must not need a new app. A value is a scalar, a flat list of scalars, or ONE level of flat
+ * mapping (a probability row, a forecast day); anything deeper is skipped rather than guessed at.
+ */
+object Details {
+    /** At most this many lines, so a bad payload can never stretch a card off the screen. */
+    const val MAX_LINES = 40
+
+    fun read(el: JsonElement?): List<DetailLine> {
+        val obj = el as? JsonObject ?: return emptyList()
+        val out = mutableListOf<DetailLine>()
+        for ((k, v) in obj) {
+            if (out.size >= MAX_LINES) break
+            line(k, v)?.let(out::add)
+        }
+        return out
+    }
+
+    private fun line(key: String, v: JsonElement): DetailLine? = when (v) {
+        is JsonPrimitive -> scalar(v)?.let { DetailLine(key, it) }
+        is JsonArray -> {
+            val scalars = v.mapNotNull { (it as? JsonPrimitive)?.let(::scalar) }
+            when {
+                scalars.size == v.size && scalars.isNotEmpty() -> DetailLine(key, scalars.joinToString(", "))
+                // a flat list of flat mappings: one row of "a: 1 · b: 2" per entry (the aftershock table)
+                else -> v.mapNotNull { row(it) }.takeIf { it.isNotEmpty() }?.let { DetailLine(key, "", it) }
+            }
+        }
+        is JsonObject -> row(v)?.let { DetailLine(key, it) }
+        else -> null
+    }
+
+    /** ONE level of flat mapping, rendered as "key: value · key: value". Deeper: skipped. */
+    private fun row(el: JsonElement): String? {
+        val o = el as? JsonObject ?: return null
+        val parts = o.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.let(::scalar)?.let { "$k: $it" } }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+
+    /** A scalar as text. `null` is absent, not "null"; a whole double loses its ".0". */
+    private fun scalar(p: JsonPrimitive): String? {
+        if (p is kotlinx.serialization.json.JsonNull) return null
+        val s = p.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+        if (p.isString) return s
+        val d = s.toDoubleOrNull() ?: return s
+        return if (d == Math.floor(d) && !d.isInfinite() && kotlin.math.abs(d) < 1e15) d.toLong().toString() else s
+    }
+}
+
+/** Who published one block of the place report, and under what licence (shown, never hidden). */
+@Serializable
+data class PlaceSource(
+    val name: String = "",
+    val url: String? = null,
+    val attribution: String? = null,
+    val licence: String? = null,
+)
+
+/** Why a block has no value, in the server's own words -- `message` is already in the asked language. */
+@Serializable
+data class PlaceProblem(val code: String = "", val reason: String? = null, val message: String? = null)
+
+/**
+ * One block of `GET /api/place`: one dataset, one source, one `as_of` (the DATASET's own time, never
+ * our read of it). `data` is null unless the status is `ok`, and an unknown value inside it is null,
+ * never 0 and never the lowest class -- that honesty is the point of the endpoint, so the app carries
+ * it instead of flattening it into a number.
+ */
+@Serializable
+data class PlaceBlock(
+    val status: String = "unavailable",
+    val nature: String? = null,
+    @SerialName("as_of") val asOf: String? = null,
+    @SerialName("as_of_kind") val asOfKind: String? = null,
+    val stale: Boolean = false,
+    @SerialName("max_age_s") val maxAgeS: Double? = null,
+    @SerialName("fetched_at") val fetchedAt: String? = null,
+    val source: PlaceSource? = null,
+    val error: PlaceProblem? = null,
+    val missing: List<JsonElement> = emptyList(),
+    val data: JsonElement? = null,
+) {
+    val ok: Boolean get() = status == "ok"
+    val notApplicable: Boolean get() = status == "not_applicable"
+    val asOfMs: Long? get() = Iso.ms(asOf)
+
+    /** The block's own figures, read by the same tolerant reader as an event's `details`. */
+    val lines: List<DetailLine> get() = Details.read(data)
+}
+
+/**
+ * `GET /api/place?lat=&lon=&radius_km=&lang=`. [complete] false means at least one block is still
+ * being fetched: the app says so and refetches after [retryAfterS], it never presents a partial
+ * report as the whole picture.
+ */
+@Serializable
+data class PlaceReport(
+    val api: JsonElement? = null,
+    @SerialName("server_time") val serverTime: String? = null,
+    val query: JsonElement? = null,
+    val place: JsonElement? = null,
+    val complete: Boolean = true,
+    @SerialName("retry_after_s") val retryAfterS: Double? = null,
+    val counts: Map<String, Int> = emptyMap(),
+    val blocks: Map<String, PlaceBlock> = emptyMap(),
+) {
+    val serverTimeMs: Long? get() = Iso.ms(serverTime)
+    val okCount: Int get() = counts["ok"] ?: blocks.values.count { it.ok }
+
+    /** The blocks in the order the screen shows them, unknown ids last (a new block is never lost). */
+    fun ordered(): List<Pair<String, PlaceBlock>> =
+        blocks.entries.sortedBy { (id, _) -> BLOCK_ORDER.indexOf(id).takeIf { it >= 0 } ?: BLOCK_ORDER.size }
+            .map { it.key to it.value }
+
+    companion object {
+        /** The 22 blocks of app/place, in reading order: what is happening, then the place, then its past. */
+        val BLOCK_ORDER = listOf(
+            "alerts_now", "weather_now", "forecast_hourly", "forecast_daily", "wind",
+            "sea.waves", "sea.level", "sea.temperature", "sea.buoy",
+            "air", "pollen", "drought", "fire.hotspots", "fire.danger", "risk.water", "risk.country",
+            "history.earthquakes", "history.significant_earthquakes", "history.tsunamis",
+            "history.eruptions", "history.volcanoes", "history.cyclones",
+        )
+    }
 }
 
 /**

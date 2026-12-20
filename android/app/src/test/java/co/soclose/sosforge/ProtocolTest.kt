@@ -38,7 +38,7 @@ class ProtocolTest {
     @Test fun a_tick_carries_server_time_and_sources() {
         val t = Fixtures.ws.filterIsInstance<ServerMessage.Tick>().first()
         assertEquals(Iso.ms("2026-10-26T18:01:39.889784+00:00"), t.serverTimeMs)
-        assertTrue(t.sources.isNotEmpty())
+        assertTrue("a full tick carries the list", t.sources!!.isNotEmpty())
     }
 
     @Test fun a_purge_lists_ids_and_its_reason() {

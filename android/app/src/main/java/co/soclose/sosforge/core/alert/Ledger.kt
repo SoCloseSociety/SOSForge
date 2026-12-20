@@ -50,6 +50,22 @@ class Ledger(initial: LedgerState = LedgerState()) {
         return s.copy(entries = s.entries - key, retired = ring)
     }
 
+    /**
+     * A retired key the feed is STILL showing goes back to the hot end of the ring (never added, only
+     * moved). Without this the bound itself was a bug: `retired` keeps [RETIRED_MAX] keys oldest-first,
+     * and a key was only ever stamped at the moment it was cancelled. A severe alert still RUNNING in
+     * the feed -- cancelled because the owner moved, or because it was downgraded and then matched
+     * again -- fell off the ring after 2000 later retirements, and the next poll judged it an id never
+     * seen before: `ongoing` makes it news for ever, so it posted a SECOND time, with sound, for an
+     * alert the owner had already been told about and dismissed. Keyed on the last time the feed showed
+     * it, eviction can now only reach a key the feed has stopped showing.
+     */
+    private fun touchRetired(key: String) {
+        val r = state.retired
+        if (r.isEmpty() || r.last() == key || key !in r) return
+        state = state.copy(retired = r.filter { it != key } + key)
+    }
+
     private fun remember(key: String, seen: Seen) {
         val m = LinkedHashMap(state.seen)
         m.remove(key)
@@ -77,17 +93,37 @@ class Ledger(initial: LedgerState = LedgerState()) {
     private fun onUpsert(e: SosEvent, ctx: AlertContext, signal: Signal, history: Boolean): List<Effect> {
         val key = e.clusterKey
         val entry = state.entries[key]
+        val retired = key in state.retired
         val match = AlertRules.match(e, ctx.places, ctx.prefs)
         val d = AlertRules.decide(
             entry, e, match, ctx.serverNow, signal,
             quiet = ctx.quiet,
-            retired = key in state.retired,
+            retired = retired,
             seen = state.seen[key],
             history = history,
         )
         val fx = apply(d, key, entry, e, match, ctx)
+        if (retired) touchRetired(key)
         if (AlertRules.isNear(e, ctx.places)) remember(key, Seen(AlertRules.rankOf(e), matched = match != null))
         return fx
+    }
+
+    /**
+     * The entry this key now carries. [Entry.severity] and [Entry.tsunamiRung] together are the
+     * PROMOTED rank it has rung for (rule 7): both only ever climb, so a fall and a climb back to a
+     * rank already announced never rings a second time.
+     */
+    private fun rung(key: String, e: SosEvent, level: Level, st: Entry.State, entry: Entry?, at: Long, m: Match): Entry {
+        val rank = AlertRules.rankOf(e)
+        if (entry == null) {
+            return Entry(key, e.id, e.revision, level, st, AlertRules.notifIdFor(key), at, m.place.name, rank, e.tsunami)
+        }
+        val climbed = AlertRules.promotedRank(e) >= AlertRules.promotedRank(entry)
+        return Entry(
+            key, e.id, e.revision, level, st, entry.notifId, at, m.place.name,
+            severity = if (climbed) maxOf(entry.severity, rank) else entry.severity,
+            tsunamiRung = entry.tsunamiRung || (climbed && e.tsunami),
+        )
     }
 
     private fun apply(d: Decision, key: String, entry: Entry?, e: SosEvent, match: Match?, ctx: AlertContext): List<Effect> =
@@ -103,10 +139,7 @@ class Ledger(initial: LedgerState = LedgerState()) {
             }
             is Decision.Hold -> {
                 val m = match!!
-                val next = Entry(
-                    key, e.id, e.revision, d.level, Entry.State.HELD, entry?.notifId ?: AlertRules.notifIdFor(key),
-                    ctx.deviceNow, m.place.name, severity = maxOf(entry?.severity ?: 0, AlertRules.rankOf(e)),
-                )
+                val next = rung(key, e, d.level, Entry.State.HELD, entry, ctx.deviceNow, m)
                 state = state.copy(entries = state.entries + (key to next))
                 emptyList()
             }
@@ -117,10 +150,9 @@ class Ledger(initial: LedgerState = LedgerState()) {
                 }
                 // A silent post is a revision at or below the rank already rung, or an escalation that
                 // quiet hours silenced (a SEVERE at 3 am): either way that rank now counts as rung.
-                val next = Entry(
-                    key, e.id, e.revision, d.level, Entry.State.POSTED, entry?.notifId ?: AlertRules.notifIdFor(key),
-                    entry?.at ?: ctx.deviceNow, m.place.name, severity = maxOf(entry?.severity ?: 0, AlertRules.rankOf(e)),
-                )
+                // The second one stays HELD ([Decision.Post.hold]), so the end of the night releases it.
+                val st = if (d.hold) Entry.State.HELD else Entry.State.POSTED
+                val next = rung(key, e, d.level, st, entry, entry?.at ?: ctx.deviceNow, m)
                 state = state.copy(entries = state.entries + (key to next))
                 listOf(Effect.Show(next, e, m, d.alert))
             }
@@ -156,7 +188,11 @@ class Ledger(initial: LedgerState = LedgerState()) {
                 state = retire(state, h.key)
                 continue
             }
-            val next = h.copy(eventId = e.id, revision = e.revision, level = m.level, state = Entry.State.POSTED, severity = maxOf(h.severity, AlertRules.rankOf(e)))
+            val next = h.copy(
+                eventId = e.id, revision = e.revision, level = m.level, state = Entry.State.POSTED,
+                severity = maxOf(h.severity, AlertRules.rankOf(e)),
+                tsunamiRung = h.tsunamiRung || e.tsunami,
+            )
             state = state.copy(entries = state.entries + (h.key to next))
             out += Effect.Show(next, e, m, alert = true)
         }

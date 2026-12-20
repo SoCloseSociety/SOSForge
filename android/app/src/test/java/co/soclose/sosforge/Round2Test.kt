@@ -171,11 +171,49 @@ class PackPlanTest {
         assertEquals(emptySet<String>() to emptyList<PackPlan.Spec>(), PackPlan.diff(keys, wanted, same))
     }
 
+    @Test fun with_our_style_copy_the_world_goes_to_zoom_4_and_the_remote_style_stays_pinned() {
+        val specs = PackPlan.wanted(listOf(athens), listOf(MapStyles.DARK), stripped = setOf(MapStyles.DARK))
+        val world = specs.first { it.key == "world|dark" }
+        assertEquals(MapStyles.local(MapStyles.DARK), world.style)
+        assertEquals(0 to 4, world.minZoom to world.maxZoom)
+        assertEquals(MapStyles.local(MapStyles.DARK), specs.first { it.placeId == "ath" }.style)
+        val pin = specs.first { it.key == "style|dark" }
+        assertEquals(MapStyles.DARK, pin.style)
+        assertEquals(0 to 0, pin.minZoom to pin.maxZoom)
+        // the copy arriving changes the world pack's definition: it is replaced, not kept
+        val before = PackPlan.wanted(listOf(athens), listOf(MapStyles.DARK)).associate { it.key to PackPlan.defOf(it) }
+        val (drop, create) = PackPlan.diff(before.keys, specs, before)
+        assertTrue("world|dark" in drop && create.any { it.key == "world|dark" } && create.any { it.key == "style|dark" })
+        assertTrue(".invalid: no network ever answers for the copy", MapStyles.local(MapStyles.LIGHT).startsWith("https://sosforge-offline.invalid/"))
+    }
+
     @Test fun bounds_stay_inside_the_mercator_band_and_the_antimeridian() {
         val b = PackPlan.bounds(Place("f", "Fiji", -17.7, 179.9, 600))
         assertTrue(b.east <= 180.0 && b.west >= -180.0)
         val n = PackPlan.bounds(Place("s", "Svalbard", 84.0, 15.0, 600))
         assertTrue(n.north <= 85.0)
+    }
+}
+
+/** The two OpenFreeMap styles as served on 2026-10-27 (fixtures style-dark.json, style-positron.json, verbatim). */
+class StyleStripTest {
+    @Test fun the_unused_relief_raster_goes_and_every_layer_keeps_its_source() {
+        for (name in listOf("style-dark.json", "style-positron.json")) {
+            val raw = Fixtures.text(name)
+            val before = SosJson.parseToJsonElement(raw) as kotlinx.serialization.json.JsonObject
+            assertTrue("ne2_shaded" in (before["sources"] as kotlinx.serialization.json.JsonObject).keys)
+            val after = SosJson.parseToJsonElement(co.soclose.sosforge.core.map.StyleStrip.strip(raw)!!) as kotlinx.serialization.json.JsonObject
+            assertEquals(setOf("openmaptiles"), (after["sources"] as kotlinx.serialization.json.JsonObject).keys)
+            // nothing else touched: same layers, sprite and glyphs
+            assertEquals(before["layers"], after["layers"])
+            assertEquals(before["sprite"], after["sprite"])
+            assertEquals(before["glyphs"], after["glyphs"])
+        }
+    }
+
+    @Test fun anything_that_is_not_a_style_is_refused() {
+        assertNull(co.soclose.sosforge.core.map.StyleStrip.strip(Fixtures.text("latest-json-spa-fallback.html")))
+        assertNull(co.soclose.sosforge.core.map.StyleStrip.strip("""{"version": 8, "sources": {}, "layers": [{"id": "x", "source": "missing"}]}"""))
     }
 }
 

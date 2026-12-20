@@ -24,6 +24,12 @@ import co.soclose.sosforge.core.net.SourcesReply
  *   v2-ws-error.ndjson      = /ws?zones=95,0,100; its LAST line {"_closed":1008,...} is the close frame
  *                             written by the capture script, not a server message
  *   guidance-en.json, guidance-fr.json = GET /api/guidance?lang=en|fr
+ *   ws-lite.ndjson         = /ws?zones=48.8566,2.3522,300&min_severity=moderate&unplaced=FR&tick=lite on lane P's
+ *                             merged server (128127f, 33 live sources, local), 2026-10-27 13:14 UTC: snapshot,
+ *                             sources, two lite ticks
+ *   ws-bad-tick.ndjson     = the same with tick=full: the error frame sent before 1008
+ *   style-dark.json, style-positron.json = GET https://tiles.openfreemap.org/styles/dark|positron, 2026-10-27
+ *                             (identical to the copies the emulator's MapLibre database held that morning)
  *   latest-json-spa-fallback.html = GET /download/latest.json on production, 2026-10-27 11:19 UTC
  *                             (HTTP 200, text/html: the web app's index.html, no release file yet)
  * Tests that need a shape production does not serve yet (lane B's v2) say so where they build it.
@@ -37,6 +43,26 @@ object Fixtures {
     val snapshot: ServerMessage.Snapshot by lazy { ws.first() as ServerMessage.Snapshot }
     val events: EventsReply by lazy { SosJson.decodeFromString(EventsReply.serializer(), text("events.json")) }
     val sources: SourcesReply by lazy { SosJson.decodeFromString(SourcesReply.serializer(), text("sources.json")) }
+
+    /**
+     * Round 3 (2026-12-20), captured from PRODUCTION, which now answers `/api/version` with
+     * `api 2` and the features `ws_zones ... tick_lite, climate, place`:
+     *   sources-v2.json    = GET /api/sources, verbatim, 33 sources, all fourteen fields
+     *                        (`label`, `degraded`, `failed_feeds` and the freshness triple included)
+     *   events-areas.json  = GET /api/events?limit=300, the SAME envelope with a verbatim EXCERPT of
+     *                        its `events` array: every event that carried a `bbox` (30 of 300), plus
+     *                        six quakes and six positionless warnings. Each event object is byte for
+     *                        byte what the server sent; only the selection is ours.
+     *   place-athens.json  = GET /api/place?lat=37.9800&lon=23.7300&radius_km=300&lang=en, verbatim,
+     *                        22 blocks, `complete: false` with `retry_after_s: 5` on a cold read.
+     * Production does NOT serve `details` yet (0 of 300 events): the tolerant reader for it is
+     * exercised on hand-built payloads and says so where it is.
+     */
+    val sourcesV2: SourcesReply by lazy { SosJson.decodeFromString(SourcesReply.serializer(), text("sources-v2.json")) }
+    val areaEvents: EventsReply by lazy { SosJson.decodeFromString(EventsReply.serializer(), text("events-areas.json")) }
+    val placeReport: co.soclose.sosforge.core.net.PlaceReport by lazy {
+        SosJson.decodeFromString(co.soclose.sosforge.core.net.PlaceReport.serializer(), text("place-athens.json"))
+    }
 
     /** The server clock at the snapshot (all "now"s of the replay tests). */
     val snapshotTime: Long get() = snapshot.serverTimeMs!!

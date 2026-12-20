@@ -329,7 +329,8 @@ private fun OfflineSummary(packs: Map<String, co.soclose.sosforge.core.map.PackS
         stringResource(if (allDone) R.string.offline_rule_done else if (unmetered) R.string.offline_rule_now else R.string.offline_rule_waiting),
         style = Sos.type.small, color = if (allDone || unmetered) Sos.colors.t2 else Sos.colors.amber,
     )
-    KeyValue(stringResource(R.string.offline_world), line(groups[null].orEmpty()) ?: stringResource(R.string.offline_not_started))
+    val worldZoom = if (LocalContext.current.app.offline.strippedStyles().isNotEmpty()) co.soclose.sosforge.core.map.PackPlan.WORLD_MAX_ZOOM_STRIPPED else co.soclose.sosforge.core.map.PackPlan.WORLD_MAX_ZOOM
+    KeyValue(stringResource(R.string.offline_world, worldZoom), line(groups[null].orEmpty()) ?: stringResource(R.string.offline_not_started))
     places.forEach { p -> KeyValue(p.name, line(groups[p.id].orEmpty()) ?: stringResource(R.string.offline_not_started)) }
     val disk = LocalContext.current.app.offline.bytesOnDisk
     if (disk > 0) KeyValue(stringResource(R.string.offline_on_disk), "%.0f\u00A0MB".format(disk / 1_000_000.0))

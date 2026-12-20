@@ -161,8 +161,19 @@ object FeedReducer {
         is ServerMessage.Tick -> state.clock(deviceNow, msg.serverTimeMs).let { (skew, window) -> Reduced(
             state.copy(
                 stats = msg.stats ?: state.stats,
-                sources = msg.sources.ifEmpty { state.sources },
+                // a lite tick has no list: unchanged (an empty one would make every source vanish)
+                sources = msg.sources?.takeIf { it.isNotEmpty() } ?: state.sources,
                 clients = msg.clients ?: state.clients,
+                clockSkewMs = skew,
+                skewWindow = window,
+                lastMessageAt = deviceNow,
+                dataServerTime = msg.serverTimeMs ?: state.dataServerTime,
+            ),
+            emptyList(),
+        ) }
+        is ServerMessage.Sources -> state.clock(deviceNow, msg.serverTimeMs).let { (skew, window) -> Reduced(
+            state.copy(
+                sources = msg.sources.ifEmpty { state.sources },
                 clockSkewMs = skew,
                 skewWindow = window,
                 lastMessageAt = deviceNow,

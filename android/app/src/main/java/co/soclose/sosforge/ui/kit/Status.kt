@@ -110,6 +110,8 @@ fun LinkPill(link: Link, modifier: Modifier = Modifier) {
         Link.RECONNECTING -> Tone.WATCH to stringResource(R.string.link_reconnecting)
         Link.BUSY -> Tone.WATCH to stringResource(R.string.link_busy)
         Link.OFFLINE -> Tone.NEUTRAL to stringResource(R.string.link_offline)
+        // the app chose not to open a socket: say so, never "Connecting"
+        Link.NOT_WANTED -> Tone.NEUTRAL to stringResource(R.string.link_not_live)
     }
     val col = toneColor(tone)
     val shape = RoundedCornerShape(999.dp)

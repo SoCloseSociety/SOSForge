@@ -121,7 +121,9 @@ class ContractV2Test {
         assertFalse("the foreground shows the whole zone", fg.contains("min_severity"))
         assertTrue(fg.contains("unplaced=GR"))
         val bg = LiveUrl.url(o, v2, listOf(athens), AlertPrefs(), foreground = false, refused = false)!!
-        assertTrue(bg.contains("min_severity=moderate"))
+        // one rung BELOW the default moderate floor (spec 20): the server must still deliver what
+        // feeds the "seen" memory an escalation is judged against
+        assertTrue(bg.contains("min_severity=minor"))
         assertNull("no place: no socket (an unfiltered snapshot is ~880 KiB)", LiveUrl.url(o, v2, emptyList(), AlertPrefs(), true, false))
         assertNull("contract not known yet: not now", LiveUrl.url(o, null, listOf(athens), AlertPrefs(), true, false))
         assertEquals("wss://sosforge.soclose.co/ws", LiveUrl.url(o, ApiVersion.NONE, listOf(athens), AlertPrefs(), true, false))
