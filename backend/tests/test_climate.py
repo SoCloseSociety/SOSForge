@@ -153,7 +153,13 @@ async def test_a_failed_poll_keeps_the_real_value_with_its_dataset_date_and_says
         await monitor.poll(client, now=datetime(2026, 10, 27, 6, 0, tzinfo=UTC))
         await monitor.poll(client, now=datetime(2026, 10, 27, 9, 30, tzinfo=UTC))
     (item,) = monitor.snapshot(now=datetime(2026, 10, 27, 9, 31, tzinfo=UTC))["indicators"]
-    assert item["available"] is False
+    # `available` is "there is a reading to show", and there is one -- the
+    # value, its dataset date and its anomaly are all still served, which is
+    # this module's stated contract. It used to say False right next to them,
+    # so a client gating on it hid a reading that was there and good.
+    # `fresh` is the half the failed poll actually moved.
+    assert item["available"] is True
+    assert item["fresh"] is False
     assert item["value"] == 15.054 and item["as_of"] == "2026-10-25"
     assert "500" in item["state"]["last_error"]
     assert item["state"]["last_ok"] is not None
