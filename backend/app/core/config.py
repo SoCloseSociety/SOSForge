@@ -134,6 +134,18 @@ class Settings(BaseSettings):
     # products of the suite
     journal_keep_days: int = 7
 
+    # --- internal stats (GET /api/v1/internal/stats, round 3 lane B2) ---
+    # The bearer token GStatsForge reads with. EMPTY MEANS THE ROUTE DOES NOT
+    # EXIST: it answers 404, so a deployment that never set it publishes
+    # nothing, rather than publishing an open endpoint or a 500. Set on the
+    # helper VPS by the owner, never committed.
+    stats_token: str = ""
+    # Where `latest.json` lives, for `apk_version_live`. In the compose stack
+    # `./downloads` is mounted into the nginx container only, so this path
+    # does not exist in the API container and the field answers null: mount
+    # it read-only there to fill it in.
+    downloads_dir: Path = Path("./downloads")
+
     # --- swarm detection (computed on our own feed, no extra source) ---
     # Conservative on purpose: a tracker that cries "swarm" over five ordinary
     # aftershocks teaches its readers to ignore it.

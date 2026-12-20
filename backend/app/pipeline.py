@@ -12,12 +12,13 @@ import asyncio
 import logging
 from pathlib import Path
 
+from app import alert_rules
 from app.core.config import settings
 from app.countries import resolve as resolve_country
 from app.dedupe import Deduper
 from app.hub import hub
 from app.models.event import Event, Kind, Severity, utcnow
-from app.store.ring import EventStore, Removal, severity_rank
+from app.store.ring import EventStore, Removal
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +63,13 @@ class Pipeline:
         # earlier were ingested 3914 times in seven days, purge then re-add,
         # every five minutes. Same rule as the sweep, so nothing it kept is
         # cut here -- and over those seven days no NWS alert arrived expired.
+        #
+        # `<=`, and `store.prune_stale` says `<=` too. The two were `<=` here
+        # and `<` there, which is a one-tick window where the sweep keeps an
+        # alert this guard would have cut: the same alert, held or dropped
+        # depending on which code path saw it. An alert is over AT its stated
+        # end -- CAP `expires` is the expiry of the information, not the last
+        # instant it is valid -- so both say `<=`.
         if event.expires is not None and event.expires <= utcnow():
             self.dropped += 1
             if self.store.get(event.id) is not None:
@@ -131,7 +139,24 @@ class Pipeline:
         # days: on the first cycle, a hundred old events come in at once. They
         # must appear on the map, but they must absolutely not blink or trigger
         # the sound as if they had just landed.
-        recent = 0 <= stored.age_seconds <= settings.breaking_seconds
+        #
+        # The age of an ONGOING event is clamped at 0 from below (alert_rules
+        # rule 5). A warning PUBLISHED BEFORE ITS ONSET legitimately carries a
+        # future time -- that advance notice is the whole point of a warning,
+        # and it is why the future-timestamp guard above exempts `ongoing` --
+        # so its raw age is negative and `0 <= age` was false: an orange
+        # warning upgraded to red BEFORE IT STARTS was flagged as news
+        # nowhere, on any surface, which is the one moment the flag exists
+        # for. Only the negative side is clamped, so a GDACS alert genuinely
+        # three days old keeps its real age and still arrives silently.
+        #
+        # NOT for a point-in-time event. A quake either happened or it did
+        # not, so a future timestamp on one is a source clock error, and the
+        # product refuses to amplify a source error into a halo and a sound.
+        age = stored.age_seconds
+        if stored.ongoing:
+            age = alert_rules.clamp_age_seconds(age) or 0.0
+        recent = 0 <= age <= settings.breaking_seconds
         breaking = action == "new" and recent
         # ...but "an update" is not "nothing new" either. A JMA early warning
         # keeps its EventID across serials: the Bonin Islands warning of
@@ -140,11 +165,26 @@ class Pipeline:
         # `breaking or escalated`. The bar is the highest rank the event has
         # EVER held, not the previous version: falling back and climbing to a
         # rank already announced is not news (see EventStore._peaks).
+        #
+        # WHETHER this is an escalation is alert_rules rule 7, the same
+        # comparison the web, the agent and the app make: the promoted rank
+        # (the ladder, plus 0.5 for the tsunami flag) must beat the highest
+        # promoted rank ever announced for this event.
+        #
+        # The 900 s window then applies to a SEVERITY climb only. USGS
+        # reviewing a two-hour-old quake upwards is a correction, not an
+        # alarm. The TSUNAMI FLAG escapes it: it used to be counted only
+        # inside the window and BMKG routinely sets `Potensi` later than
+        # that, so the one line that says "go to high ground" arrived with no
+        # sound on an already-extreme quake. `_peaks` is monotonic, so an
+        # event can escalate at most five times in its whole life.
+        gained_tsunami = stored.tsunami and peak is not None and not peak[1]
         escalated = (
             action == "update"
-            and recent
             and peak is not None
-            and (severity_rank(stored.severity) > peak[0] or (stored.tsunami and not peak[1]))
+            and alert_rules.promoted_rank(stored.severity, stored.tsunami)
+            > alert_rules.promoted_rank_of(peak[0], peak[1])
+            and (recent or gained_tsunami)
         )
 
         await hub.broadcast(

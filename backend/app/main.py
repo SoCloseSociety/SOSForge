@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import json
 import logging
 import math
@@ -25,11 +26,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import geocode
+from app import stats as internal_stats
+from app.alert_rules import VERSION as ALERT_RULES_VERSION
+from app.alert_rules import table_json
 from app.changelog import NEW, UNKNOWN, ChangeLog, Touched
 from app.climate import monitor as climate
 from app.core import privacy
 from app.core.config import settings
 from app.dedupe import Deduper
+from app.felt_watch import FeltReportSource
 from app.geocode import search as geocode_search
 from app.guidance import Lang, catalogue
 from app.hub import Client, ConnectionQuota, hub
@@ -51,7 +56,6 @@ from app.sources.base import Source
 from app.sources.eew import CencSource, JmaEewSource
 from app.sources.emsc_ws import EmscWebsocketSource
 from app.sources.fdsn import NoaSource, NrcanSource
-from app.sources.felt import FeltReportCache
 from app.sources.gdacs import GdacsSource
 from app.sources.geonet_volcano import GeonetVolcanoSource
 from app.sources.hazards import AshSource, EonetSource, NhcSource
@@ -216,6 +220,14 @@ def build_sources() -> list[Source]:
     # Lane C's four sources (IMO quakes and volcanoes, JMA volcanic warnings,
     # NCS India) carry their own SOS_ settings in the registry.
     built.extend(extra_sources())
+    # EMSC felt reports. A source like any other from here on: supervised
+    # with the same capped-exponential restart, and carrying a health row, so
+    # it appears in `/api/sources` and `/readyz` like everything else with an
+    # enable flag. It used to run as a bare task wrapped in one try that
+    # logged and returned -- one exception and felt reports were gone for the
+    # life of the process, invisibly (see app/felt_watch.py).
+    if settings.enable_felt_reports:
+        built.append(FeltReportSource(store.get))
     return built
 
 
@@ -317,6 +329,13 @@ async def heartbeat() -> None:
         # looped on reconnection -- while /healthz answered "ok". That is the
         # freshness promise failing silently.
         try:
+            # The two figures `/api/v1/internal/stats` cannot take from a
+            # request: how many sockets were open at once, and how far the
+            # ingest total moved this hour. Sampled here because this is the
+            # one loop that already runs every second, and because neither is
+            # worth a branch in the websocket or in the pipeline.
+            internal_stats.counters.sample_sockets(hub.client_count)
+            internal_stats.counters.sample_ingested(pipeline.ingested)
             if not hub.client_count:
                 continue
             tick = tick_message()
@@ -369,39 +388,13 @@ async def sweep_stale() -> None:
             log.warning("sweep: %s", exc)
 
 
-async def felt_reports() -> None:
-    """How many people reported feeling it, arriving as a revision.
-
-    Not a source: it adds nothing to the feed, it corrects something already
-    in it. The count is what answers "did anyone else feel this", which the
-    magnitude cannot -- and it only exists minutes AFTER the quake, growing
-    from a dozen to a thousand. Measured: present on 40% of M>=5 events and
-    4% overall, so this is a detail, not a headline.
-    """
-    cache = FeltReportCache()
-
-    async def on_change(unid: str, count: int) -> None:
-        event = store.get(f"emsc:{unid}")
-        if event is None or event.felt_reports == count:
-            return
-        # Back through the pipeline so it becomes an ordinary revision: the
-        # fingerprint covers `felt_reports`, so open tabs learn about it.
-        updated = event.model_copy(deep=True)
-        updated.felt_reports = count
-        await pipeline.emit(updated)
-
-    try:
-        await cache.run(on_change)
-    except asyncio.CancelledError:
-        raise
-    except Exception as exc:  # noqa: BLE001 -- a detail must never kill the feed
-        log.warning("felt reports unavailable: %s", exc)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global sources
-    privacy.install()  # again, in case the server reconfigured logging after import
+    # `privacy.install()` is called at import (top of this file) and the
+    # filter it adds is idempotent, so calling it a second time here did
+    # nothing at all. A dead line in the one place privacy is set up reads
+    # like a guarantee, which is worse than no line.
     sources = build_sources()
 
     # 1. fill the map before opening the floodgates: first the local journal
@@ -446,8 +439,6 @@ async def lifespan(app: FastAPI):
     tasks.append(asyncio.create_task(sweep_stale(), name="sweep"))
     # climate indicators: each polled at its dataset's own cadence (app/climate.py)
     tasks.append(asyncio.create_task(climate.run(), name="climate"))
-    if settings.enable_felt_reports:
-        tasks.append(asyncio.create_task(felt_reports(), name="felt"))
     log.info("SOSForge online -- %d sources: %s", len(sources), ", ".join(s.name for s in sources))
 
     yield
@@ -474,6 +465,39 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Round 3, lane B2: the two figures of the GStatsForge contract that can only
+# be counted from a request. Counting only, with NO identifier of any kind --
+# not an address, not a cookie, not a header. SOSForge sets no cookie and
+# does no tracking, and both nginx layers log without an IP on purpose; a
+# counter is not where that stops being true. They are page loads, not
+# people, and the field names say so.
+#
+# In the compose deployment NEITHER path reaches here: nginx serves the SPA
+# shell and `/download/` itself (deploy/nginx.conf proxies `/api/`,
+# `/healthz`, `/readyz` and `/ws` and nothing else). Both figures therefore
+# answer `null` in production rather than the 0 they would otherwise hold for
+# ever, and they fill in the moment a deployment does route those paths here.
+APK_PATH_PREFIX = "/download/"
+APK_SUFFIX = ".apk"
+
+
+@app.middleware("http")
+async def count_public_reads(request: Request, call_next):
+    response = await call_next(request)
+    if request.method == "GET":
+        path = request.url.path
+        if path == "/":
+            internal_stats.counters.page_loads.hit()
+        elif (
+            # a COMPLETE download only: a 206 is a phone resuming a range and
+            # a HEAD is an update check, and neither is a copy of the file
+            response.status_code == 200
+            and path.startswith(APK_PATH_PREFIX)
+            and path.endswith(APK_SUFFIX)
+        ):
+            internal_stats.counters.apk_downloads.hit()
+    return response
 
 
 # --------------------------------------------------------------------------- REST
@@ -537,6 +561,8 @@ FEATURES = [
     "snapshot_chunked",  # /ws?chunks=1: snapshot + `more`, then snapshot_more chunks
     "tick_lite",  # /ws?tick=lite: tick without sources; `sources` messages when they change
     "climate",  # /api/climate: live indicators, each with its dataset's own as_of
+    # --- round 3, lane B2 (added as its own block so the merge is mechanical)
+    "alert_rules",  # /api/alert-rules: the one alerting table, with a version and an ETag
 ]
 
 
@@ -849,6 +875,86 @@ async def api_sources() -> dict:
     }
 
 
+# ------------------------------------------------------ round 3, lane B2
+#
+# Two additive routes, in their own block: the alerting table every surface
+# must agree with, and the figures GStatsForge reads.
+
+# The table is static, so its bytes and their tag are computed once. They are
+# the SAME bytes as `app/data/alert-rules.json` -- the file the three clients
+# vendor -- which is the point: a client that refreshes from the network and
+# a client that reads its own copy cannot end up with different rules.
+ALERT_RULES_BODY = table_json()
+ALERT_RULES_ETAG = f'"{hashlib.sha1(ALERT_RULES_BODY.encode()).hexdigest()[:20]}"'
+
+
+@app.get("/api/alert-rules", response_model=None)
+async def api_alert_rules(request: Request) -> Response:
+    """The one alerting rule, as data (see app/alert_rules.py).
+
+    A client MAY refresh from here and prefer a HIGHER `version` than the one
+    it shipped with. It MUST fall back to its vendored copy on any failure,
+    and MUST NOT wait for this before alarming: an alarm that depends on a
+    fetch is an alarm that does not fire on a dead link, which is exactly
+    when it is needed.
+
+    Cacheable, unlike the feed: the table changes when `VERSION` changes, and
+    an hour of a stale copy of rules that did not move costs nothing. The
+    ETag makes a refresh a 304.
+    """
+    headers = {
+        "ETag": ALERT_RULES_ETAG,
+        "Cache-Control": "public, max-age=3600, must-revalidate",
+        "X-Alert-Rules-Version": str(ALERT_RULES_VERSION),
+    }
+    if _matches_if_none_match(request.headers.get("if-none-match"), ALERT_RULES_ETAG):
+        return Response(status_code=304, headers=headers)
+    return Response(content=ALERT_RULES_BODY, media_type="application/json", headers=headers)
+
+
+@app.get("/api/v1/internal/stats", response_model=None)
+async def api_internal_stats(request: Request) -> Response:
+    """What GStatsForge reads. It reads; this product does not push.
+
+    `SOS_STATS_TOKEN` unset means the route DOES NOT EXIST: 404, not 500 and
+    not an open endpoint. A deployment that never set a token publishes
+    nothing, which is the only safe default for a route whose whole content
+    is operational.
+
+    Everything it answers obeys the contract's honesty rules -- see
+    app/stats.py. No cookie, no identifier, no per-visitor state: page loads
+    are page loads, not people.
+    """
+    expected = settings.stats_token
+    if not expected:
+        raise HTTPException(status_code=404, detail="not found")
+    header = request.headers.get("authorization") or ""
+    scheme, _, token = header.partition(" ")
+    # constant time: a token is a secret, and a timing oracle on one is free
+    if scheme.lower() != "bearer" or not hmac.compare_digest(token.strip(), expected):
+        raise HTTPException(
+            status_code=401,
+            detail="a bearer token is required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    up = [s for s in sources if s.health.connected]
+    body = internal_stats.body(
+        generated_at=utcnow().isoformat(),
+        uptime_seconds=(utcnow() - STARTED_AT).total_seconds(),
+        sockets_open=hub.client_count,
+        events_ingested_since_start=pipeline.ingested,
+        # before the lifespan has built them, "0 of 0 up" would be a claim
+        # about a tracker that has not started reading anything yet
+        sources_up=len(up) if sources else None,
+        sources_total=len(sources) if sources else None,
+        sources_down=sorted(s.name for s in sources if not s.health.connected) if sources else None,
+        apk_version_live=internal_stats.apk_version_live(settings.downloads_dir),
+        api_version=API_VERSION,
+        app_version=app.version,
+    )
+    return JSONResponse(body, headers={"Cache-Control": "no-store"})
+
+
 # ----------------------------------------------------------------------- websocket
 
 
@@ -1020,7 +1126,15 @@ async def send_snapshot(ws: WebSocket, client: Client, scope: Scope | None, chun
         tail["more"] = remaining
     if scope is not None:
         tail["scope"] = scope.public()
-        tail["unplaced"] = placed.public()
+        # `scope.zoned`, exactly as the REST full read does (`/api/events`).
+        # Without it a `kinds=`-only socket -- no zone, so nothing is decided
+        # by distance and `Unplaced` counts nothing -- was handed
+        # `{"dropped": 0, "delivered": 0}` where the same request over REST
+        # gives `null`. Two numbers that mean "we counted and it was none"
+        # where the truth is "there was nothing to count", and a client
+        # reading the poll fallback and the socket saw its scope answer two
+        # different things.
+        tail["unplaced"] = placed.public() if scope.zoned else None
     await ws.send_text(
         splice(
             {"type": "snapshot", "server_time": utcnow().isoformat()},
@@ -1063,7 +1177,17 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     # while the contract promised them 1013 (lane N's drills, 2026-10-27).
     address = ws.client.host if ws.client else None
     if not ws_quota.acquire(address):
-        log.warning("websocket refused: %s is already at the per-address cap", address)
+        # The address is PSEUDONYMISED (app/core/privacy.py). This was the one
+        # line in the whole backend that wrote an identifier of a person to a
+        # log, on the `sosforge` logger that `RedactPlaces` does not cover --
+        # next to a product whose two nginx layers log without an IP on
+        # purpose. The hash is salted per process and still answers the only
+        # question an operator has here: one client forty times, or forty
+        # clients.
+        log.warning(
+            "websocket refused: %s is already at the per-address cap",
+            privacy.pseudonym(address),
+        )
         await refuse_busy(ws)
         return
 

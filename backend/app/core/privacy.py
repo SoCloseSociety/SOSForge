@@ -16,7 +16,9 @@ operator needs to read a log ("a zoned socket was refused 1008").
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import os
 import re
 from collections.abc import Callable
 from urllib.parse import unquote_plus
@@ -130,3 +132,27 @@ def install() -> None:
         logger = logging.getLogger(name)
         if not any(isinstance(f, RedactPlaces) for f in logger.filters):
             logger.addFilter(RedactPlaces())
+
+
+# A salt drawn once per process. Without it a hash of an address is not a
+# pseudonym at all: the whole IPv4 space is 4.3 billion digests, minutes of
+# work, so an unsalted hash is the address written in a different alphabet.
+# Per PROCESS, not persisted: two restarts must not be correlatable either.
+_SALT = os.urandom(16)
+
+
+def pseudonym(address: str | None) -> str:
+    """A stable short name for a client address, inside this process only.
+
+    The app's own `sosforge` logger carries no path and is not covered by
+    `RedactPlaces` (which rewrites uvicorn's and httpx's URL arguments). One
+    line on it named an actual person: the websocket per-address cap logged
+    the client IP at WARNING, so the one app log line that mattered for abuse
+    was also the one that identified somebody. An operator needs to tell one
+    address from another to read it -- "the same client, forty times" is a
+    different story from "forty clients" -- and needs nothing more than that.
+    """
+    if not address:
+        return "unknown"
+    digest = hashlib.blake2b(address.encode("utf-8", "replace"), key=_SALT, digest_size=4)
+    return f"client#{digest.hexdigest()}"

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 from collections import deque
 from collections.abc import Iterable, Iterator
@@ -22,6 +23,17 @@ from app.models.event import Event, Kind, Severity, utcnow
 log = logging.getLogger(__name__)
 
 _LADDER = list(Severity)
+
+# `events-<YYYY-MM-DD>.jsonl`, plus whatever an operator appended to it
+# (`.bak`, `.gz`, `.1`). Anchored at both ends: nothing else in the data
+# directory may ever match.
+_JOURNAL_NAME = re.compile(r"^events-(\d{4}-\d{2}-\d{2})\.jsonl(?:\.[A-Za-z0-9_-]{1,16})?$")
+
+# How many past versions of one event are remembered, to tell a re-listing
+# from a revision. Two is enough for the measured case (one alert listed once
+# per language); four leaves room for a third and a fourth translation
+# without pretending to hold an event's whole history.
+FLAP_MEMORY = 4
 
 
 def severity_rank(severity: Severity) -> int:
@@ -63,6 +75,14 @@ class EventStore:
         # again: nine alarms for one swarm against the previous version, two
         # against the peak (its entry was purged and re-created in between).
         self._peaks: dict[str, tuple[int, bool]] = {}
+        # The content fingerprints each stored event has ALREADY HELD, newest
+        # last, bounded by FLAP_MEMORY. A source that hands us a version this
+        # event has already been is re-listing, not revising -- see `upsert`.
+        self._held: dict[str, deque[str]] = {}
+        # How many such re-listings were refused. Observability only (it is
+        # not in `stats()`: that dict is the per-second tick, and this is a
+        # diagnostic), but it is what makes the saving measurable.
+        self.relisted = 0
         # Bumped on every change a client could see: an insert, a revision, a
         # removal, a promotion. Whoever caches something derived from the
         # store (the shared websocket snapshot) compares it to know the cache
@@ -98,11 +118,16 @@ class EventStore:
                 if not self._replaying:
                     self.counters[event.source] = self.counters.get(event.source, 0) + 1
                 self._peaks[event.id] = (severity_rank(event.severity), event.tsunami)
+                self._held[event.id] = deque(maxlen=FLAP_MEMORY)
                 self.version += 1
                 self._write_jsonl(event, "new")
                 return event, "new"
 
-            if existing.fingerprint() == event.fingerprint():
+            # Each fingerprint once per upsert: this runs for every event of
+            # every cycle of every source, and the WMO aggregate alone is
+            # 2200 of them at a time.
+            was, now_print = existing.fingerprint(), event.fingerprint()
+            if was == now_print:
                 # nothing new, but the source just mentioned it again: this is
                 # exactly what `last_seen` must record
                 # during a replay, `last_seen` must stay the journal's value:
@@ -112,7 +137,31 @@ class EventStore:
                     existing.last_seen = utcnow()
                 return existing, "noop"
 
+            # A version this event has ALREADY HELD is the source re-listing
+            # itself, not revising. Measured on the live WMO aggregate
+            # (2026-12-20, 3392 items): the feed lists one CAP alert ONCE PER
+            # LANGUAGE -- `2.49.0.0.724.0.ES...` arrives as "Extreme
+            # coastalevent warning" and again as "Aviso de costeros de nivel
+            # rojo", same id, same area, same tier, same expiry. Both are
+            # emitted every cycle, so the store wrote two journaled revisions
+            # per cycle, for ever: one Spanish alert rewritten 316 times in a
+            # day on production, 8590 records for 74 ids, 22.7 MB of journal
+            # against 2.3. Every open tab was told twice a cycle too.
+            #
+            # Narrow on purpose. It only refuses a version already seen, and
+            # only while the four fields that decide whether an alert is in
+            # force and how loudly -- severity, the tsunami flag, `expires`
+            # and `ongoing` -- are unchanged. An upgrade, a downgrade, an
+            # extension or a lift is never swallowed by it, whatever else the
+            # feed does with the text.
+            if self._relisting(existing, event, now_print):
+                if not self._replaying:
+                    existing.last_seen = utcnow()
+                self.relisted += 1
+                return existing, "noop"
+
             # revision: keep the object in place (thus in the ring) and update it
+            self._held.setdefault(event.id, deque(maxlen=FLAP_MEMORY)).append(was)
             event.received_at = existing.received_at
             event.cluster_id = existing.cluster_id or event.cluster_id
             event.revision = existing.revision + 1
@@ -131,6 +180,18 @@ class EventStore:
             self.version += 1
             self._write_jsonl(event, "update")
             return event, "update"
+
+    def _relisting(self, existing: Event, event: Event, fingerprint: str) -> bool:
+        """Is this incoming version one the event has already held, with
+        nothing that decides an alarm moved?"""
+        if (
+            existing.severity is not event.severity
+            or existing.tsunami != event.tsunami
+            or existing.expires != event.expires
+            or existing.ongoing != event.ongoing
+        ):
+            return False
+        return fingerprint in self._held.get(event.id, ())
 
     def peak(self, event_id: str) -> tuple[int, bool] | None:
         """The highest (severity rank, tsunami) this event has held so far, or
@@ -156,6 +217,7 @@ class EventStore:
         if self._by_id.get(evicted.id) is evicted:
             self._by_id.pop(evicted.id, None)
             self._peaks.pop(evicted.id, None)
+            self._held.pop(evicted.id, None)
         if evicted.cluster_id == evicted.id:
             self._promote_orphans(evicted.id)
 
@@ -203,6 +265,7 @@ class EventStore:
         for event in events:
             self._by_id.pop(event.id, None)
             self._peaks.pop(event.id, None)
+            self._held.pop(event.id, None)
             self._write_line(
                 {"action": "remove", "id": event.id, "reason": reasons[event.id], "at": at}
             )
@@ -291,10 +354,15 @@ class EventStore:
             #
             # `ongoing` earthquakes stay in scope: swarm and aftershock entries
             # are quakes by kind and intervals by nature, and they say so.
+            #
+            # `<=`, the same instant as the pipeline's ingest guard. They were
+            # `<` here and `<=` there, so an alert whose end is exactly now was
+            # kept by the sweep and cut at ingest -- one rule, two answers,
+            # depending only on which path happened to see it.
             stale = [
                 e
                 for e in self._ring
-                if (e.expires is not None and e.expires < now)
+                if (e.expires is not None and e.expires <= now)
                 or (e.last_seen < cutoff and (e.ongoing or e.kind is not Kind.EARTHQUAKE))
             ]
             if not stale:
@@ -302,7 +370,7 @@ class EventStore:
             self._drop(
                 stale,
                 {
-                    e.id: "expired" if e.expires is not None and e.expires < now else "stale"
+                    e.id: "expired" if e.expires is not None and e.expires <= now else "stale"
                     for e in stale
                 },
             )
@@ -345,15 +413,28 @@ class EventStore:
         The journal grows by about 5 MB per day and was never purged: on a
         service that runs continuously, the volume ends up saturating the
         host's disk -- shared with the other products of the suite.
+
+        A COPY of a journal is a journal. The glob was `events-*.jsonl`, so
+        the eight `events-2026-08-*.jsonl.bak` files on production -- 46 MB,
+        37% of the whole volume -- were never purged, three months after the
+        day they hold. Nothing in this repository writes a `.bak`: they come
+        from an operator or a tool outside it, so "stop producing them" is
+        not a fix available here, while "a day's journal is a day's journal
+        whatever got appended to its name" is. The day is read from the name
+        with a pattern rather than from `Path.stem`, which stops at the LAST
+        dot (`events-2026-08-01.jsonl.bak` -> `events-2026-08-01.jsonl`) and
+        is what hid them. Only a name of that exact shape is touched: a
+        source memory, the zone cache and the CAP cache live in the same
+        directory and must never match.
         """
         if not self._data_dir or not self._data_dir.exists():
             return []
         cutoff = (utcnow() - timedelta(days=keep_days)).strftime("%Y-%m-%d")
         removed = []
-        for journal in sorted(self._data_dir.glob("events-*.jsonl")):
-            day = journal.stem.removeprefix("events-")
+        for journal in sorted(self._data_dir.glob("events-*.jsonl*")):
+            match = _JOURNAL_NAME.match(journal.name)
             # string comparison: the filename's ISO format sorts correctly
-            if len(day) == 10 and day < cutoff:
+            if match and match.group(1) < cutoff:
                 try:
                     journal.unlink()
                     removed.append(journal)

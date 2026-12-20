@@ -344,7 +344,23 @@ class Indicator:
         body: dict[str, Any] = {
             "id": self.id,
             "label": self.label,
-            "available": reading is not None and self.last_error is None,
+            # AVAILABLE means "there is a reading to show", and that is what
+            # this module's contract promises at the top of the file: "If an
+            # earlier poll succeeded, its value stays ... the same way a
+            # failed hazard source keeps the events it already delivered."
+            # It used to be `reading is not None and self.last_error is None`,
+            # so ONE failed poll flipped it to false while `value`, `as_of`
+            # and `anomaly` were still being served next to it: a client
+            # gating on `available` hid a reading that was there and good,
+            # and a reader was told nothing was known when something was.
+            "available": reading is not None,
+            # FRESH is the other half, and the half that was being conflated
+            # with it: the last poll succeeded, so the value is as current as
+            # this module can make it. `stale` below is a third thing again
+            # -- the DATASET'S own date is older than its normal lag --
+            # because "our poll failed" and "the agency has not published"
+            # are different failures and the panel says which.
+            "fresh": reading is not None and self.last_error is None,
             "value": reading.value if reading else None,
             "unit": reading.unit if reading else None,
             "as_of": reading.as_of.isoformat() if reading else None,
