@@ -21,6 +21,9 @@ from datetime import UTC, datetime
 
 from app.models.event import Kind
 from app.sources.phivolcs import (
+    GLOBALSIGN_GCC_R46_OV_TLS_CA_2025,
+    GLOBALSIGN_RSA_OV_SSL_CA_2018,
+    MISSING_INTERMEDIATES,
     PhivolcsSource,
     build_ssl_context,
     bulletin_key,
@@ -388,10 +391,37 @@ def test_tls_verification_stays_on():
     assert context.verify_mode is ssl.CERT_REQUIRED
     assert context.check_hostname is True
 
-    # exactly one certificate more than certifi ships, and it is the one the
-    # server should have sent itself
+    # exactly the certificates certifi does not ship, and each one is an
+    # intermediate the server should have sent itself. PHIVOLCS rotated on or
+    # before 2026-12-20 -- the 2018 CA stopped matching its leaf, the handshake
+    # failed closed and the source went red for 10 cycles, which is what this
+    # product is supposed to do. The old one is kept against a reissue.
     plain = ssl.create_default_context(cafile=certifi.where())
     added = [c for c in context.get_ca_certs() if c not in plain.get_ca_certs()]
-    assert len(added) == 1
-    names = [value for rdn in added[0]["subject"] for _, value in rdn]
+    names = {value for cert in added for rdn in cert["subject"] for _, value in rdn}
     assert "GlobalSign RSA OV SSL CA 2018" in names
+    assert "GlobalSign GCC R46 OV TLS CA 2025" in names
+    assert len(added) == len(MISSING_INTERMEDIATES) == 2
+
+
+def test_every_pinned_intermediate_is_a_real_certificate_and_unexpired():
+    """A truncated or stale PEM here reads exactly like an agency outage: the
+    handshake fails and the source goes red, with nothing pointing at us. So
+    each one is parsed, and its validity is asserted rather than assumed."""
+    import ssl
+    import tempfile
+    from datetime import UTC, datetime
+
+    assert len(MISSING_INTERMEDIATES) == 2
+    for name, pem in (
+        ("2018", GLOBALSIGN_RSA_OV_SSL_CA_2018),
+        ("2025", GLOBALSIGN_GCC_R46_OV_TLS_CA_2025),
+    ):
+        assert pem.startswith("-----BEGIN CERTIFICATE-----"), f"{name}: {pem[:40]!r}"
+        assert pem.rstrip().endswith("-----END CERTIFICATE-----"), name
+        with tempfile.NamedTemporaryFile("w", suffix=".pem") as fh:
+            fh.write(pem)
+            fh.flush()
+            decoded = ssl._ssl._test_decode_cert(fh.name)  # noqa: SLF001
+        expires = datetime.strptime(decoded["notAfter"], "%b %d %H:%M:%S %Y %Z").replace(tzinfo=UTC)
+        assert expires > datetime.now(UTC), f"the {name} intermediate has expired: {expires}"

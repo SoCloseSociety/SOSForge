@@ -168,14 +168,77 @@ SPY=
 """
 
 
+# And the one it omits since it rotated, on or before 2026-12-20: "GlobalSign
+# GCC R46 OV TLS CA 2025", valid to 2029-06-23, issued by "GlobalSign Root R46"
+# which certifi also trusts. The leaf PHIVOLCS now serves
+# (CN=*.phivolcs.dost.gov.ph, notAfter 2027-06-06) chains through this one and
+# NOT through the 2018 CA above.
+#
+# The comment above promised the handshake would "fail closed and the source
+# goes red, which is the honest failure for this product". That is exactly what
+# happened: 10 consecutive CERTIFICATE_VERIFY_FAILED, the source degraded, and
+# the sources route said so with the real error attached. Nothing was papered
+# over and nothing lied -- which is why this is a five-line fix and not an
+# investigation.
+#
+# Verified before adding it: openssl verify, with certifi as the CA file and
+# this certificate as the untrusted chain, returns OK on the live leaf; and
+# PHIVOLCS still sends that leaf ALONE, so the omission is theirs and it fails
+# for every client, not only this one.
+GLOBALSIGN_GCC_R46_OV_TLS_CA_2025 = """\
+-----BEGIN CERTIFICATE-----
+MIIFfDCCA2SgAwIBAgIRAIRDWJCDb2c5QYLLnJpdyZ8wDQYJKoZIhvcNAQELBQAw
+RjELMAkGA1UEBhMCQkUxGTAXBgNVBAoTEEdsb2JhbFNpZ24gbnYtc2ExHDAaBgNV
+BAMTE0dsb2JhbFNpZ24gUm9vdCBSNDYwHhcNMjUwOTE3MDI1NTU2WhcNMjkwNjIz
+MDAwMDAwWjBUMQswCQYDVQQGEwJCRTEZMBcGA1UEChMQR2xvYmFsU2lnbiBudi1z
+YTEqMCgGA1UEAxMhR2xvYmFsU2lnbiBHQ0MgUjQ2IE9WIFRMUyBDQSAyMDI1MIIB
+IjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1JyrGiv+210Lw4LTp9qxx9WC
+o6w8HnxcTKr5XwR6WwtKidGXriLqGXtBINGTi4HUZ1Vl3FUIvscLwNcq2DRLwjWs
+cYFNClVnuSw4CtwAcfa7Iltz+0FmFeh/KOWv5BfgCxAo9FaeXRG725b2eedo/7fb
+0zBc6M/XcfQREVteZ6GovnLE96+T8RzRImvX38Y8vZoulp/XWv3p09C1pgp/53+1
+itDl7xbrM4sglGNkeJ5LBN2dOR1sqWCMZ/V4a4cPQwopBtZis1vVh7/k4S6Ysgk0
+CTi5vei0RSEIhxoFk48BHSXzTA4FJxqjfauYCZ4M5tmZ/R5VgXOZ4Ck/PifnXQID
+AQABo4IBVTCCAVEwDgYDVR0PAQH/BAQDAgGGMBMGA1UdJQQMMAoGCCsGAQUFBwMB
+MBIGA1UdEwEB/wQIMAYBAf8CAQAwHQYDVR0OBBYEFGl0Pq/DWwGVSe4UQVqT+rEw
+mNqiMB8GA1UdIwQYMBaAFANcq3OBh6jMsKbVlOI2lkn/BZksMHsGCCsGAQUFBwEB
+BG8wbTAuBggrBgEFBQcwAYYiaHR0cDovL29jc3AuZ2xvYmFsc2lnbi5jb20vcm9v
+dHI0NjA7BggrBgEFBQcwAoYvaHR0cDovL3NlY3VyZS5nbG9iYWxzaWduLmNvbS9j
+YWNlcnQvcm9vdHI0Ni5jcnQwNgYDVR0fBC8wLTAroCmgJ4YlaHR0cDovL2NybC5n
+bG9iYWxzaWduLmNvbS9yb290cjQ2LmNybDAhBgNVHSAEGjAYMAgGBmeBDAECAjAM
+BgorBgEEAaAyCgECMA0GCSqGSIb3DQEBCwUAA4ICAQBEUTiKxe5jEintARUvLBm9
+qWZtGiOSV9E+3bntbFFBDBAroqwB6Cj53Zp/W08HwgxaPXdkVaRNYHB/eAatEtSm
+1ldtoorfPc+mVlzbwCwfbpIs2uqW5rF78ne37qy2o+iVnJptq9AzPnlC03+zhhB9
+JwmjUXVtPuqQZ96tFl0fAT77xGSLzCO8yfEDrxCqdWz2wneShSbCCsC15JB07OgO
+StE+MsVBkwe5+PNzAlAr8NZ6f8mzeY/FzaBzlhYw5+c1yyzXJqp+gjRXWrLpD3Ho
+hGOvIXIvCBnyVrYI/HPe6DR5w7oteui9Rt0xfUUudaTkt0iz7fc23eGboZ+bpvgT
+gbd/kYK6JOrxawMyfBYxrR5zDHIJX0Mws99DNgACKBUfFadKAfwFw0+0airY5WAI
+Xs8yhCb5XGwyzVpcB30BrQbWtqdI0PoE9usNvNbH3YFGfuS8oRmAJEgUUQnwOoGK
+jMWtHacw0n8QESdRM274LJvLd9nwawYU4svJpf06FtKPqGH3nXefL741NO9KzDAG
+PM11YScyJVfYdBDXFM86HU1fBGTKlkLcG/qMJxOqppY4wydRI3koSH6A78nO2QaJ
+yqjTOQyCNHaSlmGjdiOvhJ8y1PiazHnuvWBx6z+7JJF2ukqqfjlSARwyfkfnRUIY
+la7ZYEqcc56eoPAiElhvrg==
+-----END CERTIFICATE-----
+"""
+
+# Both are kept. The old one costs nothing, and a reissue under the previous
+# CA must not take the source down a second time.
+MISSING_INTERMEDIATES = (
+    GLOBALSIGN_RSA_OV_SSL_CA_2018,
+    GLOBALSIGN_GCC_R46_OV_TLS_CA_2025,
+)
+
+
 def build_ssl_context() -> ssl.SSLContext:
-    """certifi's roots plus the one intermediate the server forgets to send.
+    """certifi's roots plus the intermediates the server forgets to send.
 
     Hostname checking and certificate verification both stay enabled; the only
-    thing added is the missing link in the chain.
+    thing added is the missing link in the chain. If PHIVOLCS moves to a CA in
+    neither list the handshake fails closed and the source goes red, which is
+    still the honest failure here -- see the block above, where that happened.
     """
     context = ssl.create_default_context(cafile=certifi.where())
-    context.load_verify_locations(cadata=GLOBALSIGN_RSA_OV_SSL_CA_2018)
+    for intermediate in MISSING_INTERMEDIATES:
+        context.load_verify_locations(cadata=intermediate)
     return context
 
 

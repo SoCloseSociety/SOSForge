@@ -274,6 +274,16 @@ off. Concretely:
   -20): last week's regions are withdrawn against the map last PUBLISHED,
   kept in the source memory, or a restart between two releases leaves both
   weeks on screen. Past maps: `data/json/usdm_YYYYMMDD.json` (the Tuesday).
+- **PHIVOLCS serves its leaf certificate ALONE**, with no intermediate, so
+  every client that does not chase AIA fails to build the chain -- `curl` on
+  macOS succeeds, `httpx` does not. `phivolcs.py` embeds the missing GlobalSign
+  intermediates and keeps verification fully on; `verify=False` is never the
+  answer. It rotated on or before 2026-12-20 (now "GlobalSign GCC R46 OV TLS CA
+  2025", under GlobalSign Root R46), the old pin stopped matching and the
+  source went red with the real `CERTIFICATE_VERIFY_FAILED` on
+  `/api/sources` -- which is the design working. Both intermediates are kept
+  against a reissue, and a test asserts each parses and has not expired. Expect
+  this again: the leaf expires 2027-06-06.
 - **PHIVOLCS** revises a quake under a NEW bulletin name and drops the old
   row (`2026_1026_204121_B1` -> `2026_1026_2041_B2`); same-minute rows are
   mostly DIFFERENT quakes (500 km apart). Only the page says what is current:
