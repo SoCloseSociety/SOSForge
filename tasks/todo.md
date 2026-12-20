@@ -1404,3 +1404,447 @@ parts and safe names holding a value of the wrong shape.
       is not today's).
       id "untuk tanggal ini", fr "pour cette date"; en "for this day", es
       "para este día", ja "この日の" kept (they say "this day", not today).
+
+---
+
+# Round 3 -- 2026-12-20 (owner: audit, corrige, complete, perfectionne TOUT)
+
+Owner's ask, verbatim and in order: *"analyse, audite, corrige, complete,
+perfectionne tout le projet, les outils, la connectique"*; *"reprends le design
+de Sentinel House et applique-le ici"*; *"vois avec les autres agents"*; *"vois
+avec farm et autres pour completer, affiner, corriger les stats et la
+monetisation"*; *"utilise scangithub"*; *"tout le systeme de notification et
+alerte doit fonctionner avec precision"*; *"tout l'apk et autres aussi"*;
+*"upgrade-le completement, il nous manque beaucoup d'infos, points de data et
+autres"*; *"on doit etre beaucoup plus pousse"*; *"une fois que tout est ready,
+mets tout en live, teste et corrige tout en live"*.
+
+## What the audit found (6 parallel agents, 2026-12-20)
+
+The product is in better shape than its backlog suggests: the freshness promise
+**holds, measured on the wire** (51 ticks in 50 s, inter-tick 0.87-1.11 s,
+server-clock skew 0.01 s), 32 of 33 sources up, `/readyz` naming the one that
+is down. `tick=lite` is live and real: **267 B per tick against 13 451 B, a 50x
+reduction**, measured on a real socket.
+
+The problems are elsewhere, and there are four classes of them.
+
+1. **Alerting is four products, not one.** 27 measured divergences between the
+   server, the desktop agent, the web and Android. Spec written:
+   `tasks/spec-alert-rules-round3.md`. The three worst: a **M7.8 at 500 km is
+   silent on the phone** (flat 300 km reach, no magnitude term); an **already
+   EXTREME quake gaining its tsunami flag updates Android silently**; a
+   **positionless severe warning never alarms a browser at all** (and most of
+   Meteoalarm and the WMO aggregate carry no geometry).
+2. **The feed can lie about its own freshness** -- the one thing the product
+   forbids. Four sources stamp an unparseable timestamp `now()`, which makes a
+   stale bulletin `breaking: true`. One dropped packet poisons the NWS-zone and
+   CAP-area position caches **permanently and on disk**. Four sub-fetches fail
+   while reporting green.
+3. **25 source modules parse data no client can ever see.** `Event.public()`
+   strips `raw`, and there is no whitelisted passthrough: GDACS **population
+   exposure**, NWS impact tags (`maxWindGust`, `tornadoDetection`), the whole
+   **aftershock probability table**, ash **plume height**, NHC **central
+   pressure**, intensity from five sources that publish it. This is the literal
+   answer to "il nous manque beaucoup de points de data": it is parsed, correct,
+   and thrown away at the API boundary.
+4. **Production is frozen at 2026-10-28** and six branches hold unlanded work.
+   `.env.example` is 20 sources behind, so **20 of 33 live sources have no
+   operator lever**: a misbehaving source cannot be turned off without a
+   rebuild. WMO rewrote **8 590 journal records for 74 events in one day** (a
+   `last_seen` touch journaled as a revision; clients unaffected, disk is not).
+   PHIVOLCS has been down 37 h on an upstream certificate-chain fault.
+
+## Decided with the other sessions (not assumed)
+
+- **Stats**: GStatsForge *reads*, products do not push (its own words). Contract
+  agreed with that session, with its five corrections: `page_loads_24h` /
+  `page_loads_30d` (no `visitors_*`: a key always null teaches nothing),
+  `events_ingested_since_start`, windowed counters `null` until the window is
+  covered, APK downloads = complete 200s only (not 206, not HEAD), `sources_down`
+  as stable lowercase codes. Route: `GET /api/v1/internal/stats`, Bearer,
+  no-store. Token `SOS_STATS_TOKEN`, set by the owner on the helper VPS.
+- **Identity**: SoClose ID is the **owner's admin login**, mesh-only, passkey
+  only. It is *not* a public account system and does not fit SOSForge's
+  visitors. Confirmed by agentfarm and agentclose independently.
+- **Monetisation**: no fleet credit system to plug into. CreditForge meters
+  internal AI calls; it is not a till. **This is the owner's decision and
+  nothing will be built before it** -- see the question below.
+- **APK**: separate train. Keep `tools/publish_apk.py` and our own
+  `downloads/latest.json`. **Never** `publish.sh --android-only` -- it rewrites
+  Sentinel's manifests.
+
+## The one question for the owner (monetisation)
+
+Several of the 33 sources forbid commercial reuse (IOC sea level, WHO, WAQI,
+Blitzortung measured so far; Open-Meteo's free endpoint is non-commercial while
+its data is CC BY). So "sell the API / the history / a white label" is only
+worth discussing for the sources that permit it. **Lane T is auditing the
+licence of all 33 and will report a number: how many are sellable.** The
+question then is one line, and it is the owner's alone. Until then: no paywall,
+no credits, no account. Alerts stay free.
+
+## Lanes (strict file ownership -- no lane writes another's files)
+
+| lane | owns | job |
+|---|---|---|
+| **B1** | `backend/app/sources/`, `backend/app/models/` | correctness bugs; `details` passthrough; map the dropped fields |
+| **B2** | `backend/app/{pipeline,main,scope,store,hub,climate}.py`, new `alert_rules.py` | spec rules server-side; `/api/alert-rules`; stats route |
+| **W** | `frontend/src/` except `styles.css` | spec rules 2,4,6,8,9,12; `bbox`; i18n body |
+| **D** | this session | SentinelHouse design: `frontend/src/styles.css` + component visuals |
+| **A** | `agent/` | spec rules 3,5,6; `chunks=1`; pinned snapshot; backoff; no ipapi.co |
+| **T** | `tools/`, `Makefile`, `.env.example`, `deploy/`, `.gitignore`, docs | tooling, operator levers, CSP, licence audit of 33 sources |
+| **N** | `android/` (worktree `lane-a-app-0.1.3`) | wave 2: P0 list, then spec rules 1,2,3,7 |
+
+## Verification bar (unchanged, and it is the product's own)
+
+A source is not done until it has run **against the real API** and `make smoke`
+shows it up with events seen. A classification or filtering change is not done
+without a **before/after measured on real data**. Green tests on hand-picked
+cases say nothing about recall.
+
+## Git topology -- found 2026-12-20, and it changes the plan
+
+`feat/sosforge-round2-2026-10` @ b1e5bc2 (the branch this round started on) is
+**already fully merged into `origin/main` and is 53 commits behind it**. It is
+round 2's history, landed as PR #5. Working on it as if it were the tip was the
+first mistake of this round; the three lanes whose files main had changed were
+told, mid-flight, to read `git diff HEAD origin/main` before editing.
+
+What those 53 commits hold: the **place report** (`GET /api/place`, a
+per-location briefing with 22 blocks -- weather, forecast, wind, sea
+waves/level/temperature/buoy, air, pollen, drought, fire hotspots and danger,
+water and country risk, and six kinds of history), the Android 0.1.2 app, and
+the fold fix. All of it is live.
+
+**`followups-2026-10-28` @ 4c099a2 CONTAINS the other four open branches** --
+verified with `git merge-base --is-ancestor`, and `git rev-list --count
+followups..ci-hang-fix` is 0. So:
+
+| branch | relation | content |
+|---|---|---|
+| `followups-2026-10-28` | **the superset**, main + 21 | usgs total deadline on the startup backfill; drill `--with-sources` gating |
+| `ci-hang-fix` | inside followups | bounded re-cancel of what one cancel did not stop at shutdown |
+| `fix-ui-leftovers` | inside followups | focus ring in forced colours; map credit off the zoom column |
+| `fix-ibtracs-ingest-memory` | inside followups | IBTrACS index in a short-lived process at 1/4 the memory; **a measured memory ceiling on the api in compose** |
+| `fix-inform-spacing` | inside followups | INFORM request spacing, release warmed in the background |
+| `lane-a-app-0.1.3` | **separate line** | the Android app, 2 commits over main |
+| `fix/sosforge-audit-2026-09` | abandoned | its two commits are already in main under other hashes |
+
+No blocker is written anywhere for `followups-2026-10-28`: it carries its own
+tests (`test_lifespan_shutdown.py` +70, `test_usgs_backfill.py` +93, a verbatim
+`usgs_all_day_2026-10-28.geojson` fixture) and its todo records the measurements.
+It was simply never merged when round 2 closed. **Landing that one branch lands
+five**, including the forced-colours accessibility work this round was about to
+write from scratch.
+
+### Integration order (do not vary it)
+
+1. Lanes finish on b1e5bc2; commit each lane separately on
+   `feat/sosforge-round3-2026-12`, so a bad lane can be reverted alone.
+2. Merge `followups-2026-10-28` into it (brings `origin/main` + the five
+   branches in one move; b1e5bc2 is an ancestor of both sides, so the merge
+   carries only the lanes' own changes against it -- the minimal-conflict case).
+3. Expect conflicts only where both sides touched the same lines:
+   `frontend/src/types.ts`, `backend/app/main.py`, `tools/responsive.py`.
+4. Full suite green (981 backend + 58 agent + 41 frontend files) BEFORE anything
+   leaves this machine.
+5. Android (`lane-a-app-0.1.3`) merges separately, after, as 0.1.4 / code 9.
+
+## A time-bomb test, found while validating the merge base (2026-12-20)
+
+`backend/tests/test_laneq_sources.py::test_phivolcs_and_ingv_remember_across_a_restart`
+**fails on `origin/main` and on `followups-2026-10-28` alike** -- the test file and
+`sources/regional.py` are byte-identical between the two, so this is not a branch
+regression. Full suite on `followups`: **1300 passed, 1 failed, 63.7 s**.
+
+It is **not** a production bug, and the first reading said it was. Verified by
+running the parse directly: `IngvSource.parse_payload` on the real fixture feature
+returns the event and `supersede` does populate `_emitted` with
+`ingv:47630362`. The failure is in `persist()`:
+
+```python
+horizon = datetime.now(UTC) - timedelta(days=7)
+... if origin > horizon
+```
+
+The fixture's quake is dated **2026-10-25**. The test was written on 2026-10-28,
+when it was 3 days old and inside the horizon. It is now 56 days old, so `persist()`
+writes an empty memory, `restore()` finds nothing, and the assertion fails. The test
+rots with the calendar and **will now fail forever**, on every branch, for everyone.
+
+- [ ] Fix during integration: freeze the clock (or date the fixture relative to
+      `now`), so the test measures the persistence rule and not the date of the
+      capture. Keep the verbatim payload -- the fixture is a real INGV response and
+      that is the only accepted fixture form here; it is the *assertion* that must
+      stop depending on today's date.
+- [ ] Then sweep for the same shape elsewhere: any test whose fixture carries an
+      absolute timestamp and whose code applies a horizon (`stale_after_hours`,
+      `max_event_age_days = 3`, the USDM week, the JMA tsunami 12 h ceiling) is the
+      same bomb with a different fuse.
+
+**Lesson for `tasks/lessons.md`:** a verbatim fixture is right, and an assertion
+that depends on the fixture's own age is a test that dies silently of old age. The
+product's rule "a unit test on an invented payload proves nothing here" does not
+require the *clock* to be real too.
+
+## Lane D -- the SentinelHouse design: measured, already applied, not touched
+
+The owner asked to "reprendre le design de Sentinel House et l'appliquer ici".
+Measured first, because re-skinning a measured UI is expensive and risky:
+
+**It is already applied, and it has not drifted.** `frontend/src/styles.css`
+opens with a documented token bridge to
+`SentinelHouse/08-sentinel-home/sentinel_home/ui/charte.css` @ 59f93fe5
+(`--e-fond` -> `--ground`, `--surface-carte` -> `--surface-card`,
+`data-theme="doux"` -> `"soft"`, and 20 more). Diffing the charte's `:root` at
+that commit against today's, **24 charte commits later**:
+
+- every colour and typography value is **identical**;
+- 5 tokens are new and 4 of them are SentinelHouse-specific (`--rail-l`,
+  `--rail-compact`, `--plancher-libelle-orbe`, `--fondu-bord`, `--fondu-avant`);
+- the only one that could apply here is `--d-entree: 160ms`, the card-entry fade.
+
+**The three charte LAWS hold**, checked against the sheet, not assumed:
+
+| law | verdict |
+|---|---|
+| no literal colour outside the token blocks | respected (5 hits: 4 are `#000` in a `mask-image`, where it is an alpha channel, 1 is a comment) |
+| mint is never a button fill, a focus ring or a chosen tab | respected -- its only two uses are the 8 px live dot and its pulse, the charte's sanctioned "it is on"; the primary button and the focus ring are bone white `--t1` |
+| state is never a colour alone | respected -- `.live.off .dot` changes SHAPE (circle to triangle by `clip-path`), not only hue |
+
+**What is genuinely missing: the charte's enforced spacing scale** (`--s1..--s10`,
+4 to 72 px, the one the charte added after counting 45 distinct px values).
+SOSForge uses 14 distinct spacing values, **79 uses off that scale** (6 px x46,
+10 px x33, plus 14/18/11/28).
+
+**Decision: not migrated, deliberately.** This UI's responsive behaviour is
+*measured* (`tools/responsive.py`, 18 formats, down to 280 px and the largest
+text scale) and its own sheet says "nothing overflows its card". Shifting every
+6 px to 8 px and every 10 px to 12 px changes density everywhere and would put
+that measured behaviour back in question, for a consistency that no user can
+see. Churn with a regression risk and no gain is not an improvement. Recorded
+here so the next round does not rediscover it and reach the opposite conclusion
+without the measurement.
+
+**What lane D does instead:** style the NEW surfaces the other lanes are adding
+(the `details` block, the CAP triplet, PAGER, intensity, plume height, the
+aftershock table), to the suite-wide rule -- content never overflows its card,
+long secondary detail behind "Voir plus", flex rows wrapping with a real basis
+and `min-width: 0`, long tokens `overflow-wrap: anywhere`, checked at 280 px and
+the largest text scale, measured, not by eye.
+
+## The CSP is sent TWICE, and a browser enforces the INTERSECTION
+
+Measured on the live site, 2026-12-20: `curl -sI https://sosforge.soclose.co/`
+returns **two** `Content-Security-Policy` headers -- one from the product's own
+nginx (`deploy/nginx.conf:96`, version-controlled, ships with the image) and one
+from the helper VPS host vhost (hand-written, not in this repo).
+
+When several CSP headers are present the browser enforces **every one of them**,
+so the effective policy is their intersection, and a directive ABSENT from one
+policy falls back to THAT policy's `default-src`, not to the other policy's value.
+
+Computed directive by directive:
+
+| directive | effective | lost to the intersection |
+|---|---|---|
+| `connect-src` | `'self' wss: https://tiles.openfreemap.org` | `ws:`, `basemaps.cartocdn.com`, `*.basemaps.cartocdn.com` |
+| `default-src` | `'self'` | -- |
+| `img-src` | `'self' blob: data: https:` | -- |
+| `script-src` | `'self'` | -- |
+| `style-src` | `'self' 'unsafe-inline'` | -- |
+| `worker-src` | `'self' blob:` | -- |
+
+**Production is NOT broken by this today.** The only two losses are harmless:
+`ws:` is unreachable over https anyway, and CARTO is the basemap this product
+abandoned in 2026-09 when its free tiles started answering "API KEY REQUIRED"
+(the host vhost simply still names it).
+
+**But it is a trap, and it is the exact shape of the bug that already cost this
+product a month of black map.** The two headers must be kept in step BY HAND,
+and only one of them is in this repository. Any new host added to
+`deploy/nginx.conf` -- a tile host, an API, a CDN -- deploys green, passes every
+local test, and is then **silently blocked in production** by a host file no
+lane can see. The failure appears only in the browser console, as a tile or a
+fetch that never arrives.
+
+**Fix (host change, owner's hands -- NOT run from here):** the host vhost should
+stop sending CSP entirely and let the containerised one, which travels with the
+code, be the single source of truth.
+
+```bash
+ssh helper-vps
+grep -rn "Content-Security-Policy" /etc/nginx/sites-enabled/ | grep -i sosforge   # find it
+# comment out that single add_header line, then:
+nginx -t && systemctl reload nginx
+curl -sI https://sosforge.soclose.co/ | grep -ci content-security-policy          # must print 1
+```
+
+Until that is done, treat `deploy/nginx.conf`'s CSP as **advisory**: a host added
+there is not live until it is added to the vhost too.
+
+## Lane D part 2 -- the new surfaces, styled and MEASURED (2026-12-20)
+
+Lane W added six semantic class names and no CSS. Styled them against the suite
+rule, then measured, because this product's own tool exists for the month it
+shipped a phone layout with a 0 px feed and a green test suite.
+
+Added to `frontend/src/styles.css` before `.live-links` (so the event-detail
+rules sit next to the guidance rules they are a sibling of, and well before the
+media queries at the end -- a media block placed above the rules it overrides
+does nothing here, lesson already paid for):
+`.live-details`, `.detail-group h5`, `.detail-rows`, `.detail-row` (+ `dt`/`dd`),
+`.detail-aftershocks ul`/`li`, `.watch-countrywide`.
+
+Two decisions worth keeping:
+
+- **`.detail-rows` resets the `<dd>` margin.** An unstyled `<dd>` inherits
+  `margin-inline-start: 40px` from the UA sheet, which at 280 px leaves about
+  eight characters for the value. Same defect `.live-facts` already guards.
+- **Each `.detail-row` wraps on its own rather than sharing one grid column.**
+  A shared column is set by the group's longest label ("Estimated economic
+  loss", "Maximum sustained wind") and starves every short row's value at
+  280 px. Per-row wrapping costs a little alignment and buys each value its
+  full width.
+
+**Measured in real Chrome** (device metrics over the DevTools protocol, never
+`--window-size`, which lays out at 500 px and crops), on a fixture page loading
+the real built stylesheet: 3 widths (280/320/360) x 4 root font sizes
+(16/20/24/32 px, i.e. up to a 200 % text scale) = 12 combinations, checking
+every box for `scrollWidth > clientWidth` and for crossing the card's right edge.
+
+**First run: 2 of 12 failed, and not in any rule I wrote.** Every `.detail-*`
+box was clean everywhere. The offender was `button.chip`, reused as lane W
+intended: `.chip` is `flex: 0 0 auto` on purpose, because the chip ROWS scroll
+sideways and a shrinking chip ruins them. Alone in a wrapping row, at a 200 %
+text scale, "Alertes nationales" measured 306 px and pushed **48 px past a
+280 px card**.
+
+Fixed with a `.watch-countrywide .chip` override only -- scoped, so the
+scrolling rows keep the behaviour they were deliberately given. **Re-measured:
+12 of 12 clean.**
+
+The harness is at
+`/private/tmp/claude-501/s/589621891013/scratchpad/measure_details.py`
+(ephemeral). It is worth promoting into `tools/` as a fixture-driven companion
+to `responsive.py`, which can only measure markup the live feed actually
+produces -- and `details` is dormant until lane B1 ships it, so `responsive.py`
+could not have caught this.
+
+## State of the round at 02:15Z
+
+| lane | state |
+|---|---|
+| W (web alert logic) | **done**, tsc/vitest/build green, rule 4 measured and shipped OFF |
+| A (desktop agent) | **done**, 243 passed / 2 skipped, ruff clean, `ipapi.co` deleted |
+| B2 (core rules + stats) | **running**, already regenerating the table against amendment 1 |
+| B1 (sources + models) | running |
+| T (tools + licence audit) | running |
+| N (Android 0.1.4) | running |
+| 2 licence sub-audits | running |
+
+`alertRules.contract.test.ts > byte for byte` **fails right now, and that is the
+test working**: B2 regenerated `backend/app/data/alert-rules.json` at 02:11:41
+with the band, 17 min after the vendored copy was taken. Re-vendoring is an
+integration step, after B2 reports -- doing it now only goes stale again.
+
+## The deploy path, established before anything is built (2026-12-20)
+
+- Live: helper VPS `/root/SAAS/SuiteForge/SOSForge`, on **`main`, tracking
+  `origin/main`**, working tree clean, two containers (`api` up 3 weeks healthy,
+  `web` up 7 weeks). So the round must land on `main` and be **pushed to
+  GitHub**; the VPS pulls, it is not rsynced.
+- Live head is `affd006`, **4 commits behind `origin/main`** -- but all four are
+  Android 0.1.2 (`DevHosts.kt`, tests, `version.properties`, `android/tools`).
+  **Not one backend or frontend file.** The deployed site is not stale.
+- `followups-2026-10-28` is **21 ahead of `origin/main` and 0 behind**, so it
+  merges without a rebase. It carries real production fixes that have been
+  waiting: a total deadline on the USGS startup backfill, a bounded shutdown
+  re-cancel, a measured compose memory ceiling (swap included), IBTrACS indexed
+  in a short-lived process at a quarter of the memory, INFORM request spacing,
+  a forced-colours focus ring, and the map credit moved off the zoom column.
+- **No migration and no new env var** in round 3: `alert_rules.py` is a new
+  module, the stats route is additive, the rest is frontend and agent. So the
+  deploy is `git pull && docker compose up -d --build`, nothing else.
+
+Order: commit each lane separately on `feat/sosforge-round3-2026-12` -> merge
+`followups-2026-10-28` -> full suite green -> merge to `main` -> push -> PING
+AVANT to every live session -> VPS pull + rebuild -> live test.
+
+## Lane T -- what must still happen in files T does not own
+
+1. **PHIVOLCS certificate (lane B1, `backend/app/sources/phivolcs.py`).** Root
+   cause found and the fix PROVEN, not theorised: the file bundles
+   `GlobalSign RSA OV SSL CA 2018` and its own comment predicted this day --
+   "if PHIVOLCS moves to another CA the handshake fails closed". PHIVOLCS moved.
+   The leaf is now issued by `GlobalSign GCC R46 OV TLS CA 2025`, whose anchor
+   `GlobalSign Root R46` is **already in certifi**. With the correct
+   intermediate: TLS OK with verification fully on, 200, 1.95 MB, 1094 bulletin
+   links. Keep both certificates through the rotation. `verify=False` is
+   refused: it would accept any certificate for a feed we present as
+   authoritative about where the ground is shaking. Leaf expires 2027-06-06.
+   Written up in `deploy/PHIVOLCS-CERT-CHAIN.md`.
+2. **USDM credit string (lane B1, `usdm.py` docstring).** USDM is the only
+   source whose terms say the credit "must be properly attributed", and ours is
+   wrong: missing "via https://droughtmonitor.unl.edu", outdated agency names.
+   A defective CC BY credit is a licence breach, not a typo.
+3. **GEOFON credit is stale fleet-wide**: now "GFZ Helmholtz Centre for
+   Geosciences". Check the footer and `/api/sources`.
+4. **`igp.py` polls a `Disallow:`-ed path** (`/api/` in IGP's robots.txt), and
+   `geonet_volcano.py` polls `/news/` likewise. Not licence terms, but the
+   operator asking automated clients off those paths.
+5. **`backend/pyproject.toml`**: add `playwright` to a dev/e2e extra so
+   `make location-e2e` is runnable.
+6. **Re-vendor `agent/sosforge_agent/alert_rules.json`** once B2 settles, and
+   update `agent/tests/test_contract.py` to B2's new vocabulary.
+
+### The vendored-copy divergence lane T exposed by accident
+
+T ran `make alert-rules` (a write target it should not have run) and overwrote
+lane A's vendored copy. It declared it immediately. What it revealed is worth
+more than the mistake cost: the agent's vendored copy had been **hand-edited**
+to keep `reach.hazard_reach_km`, `tsunami_flag_reach_km` and
+`place_radius_is_a_floor` -- keys lane B2 deliberately removed when rule 1 was
+redesigned. So `agent/tests/test_contract.py` had been asserting a vocabulary
+**the server no longer publishes**, and passing. That is exactly the silent
+four-way divergence this round exists to kill, and it was invisible until a
+generated file replaced a hand-edited one. `make check-alert-rules` (new, and
+in CI) catches it from now on.
+
+## Monetisation: the number the owner asked for
+
+**20 of the 33 live sources are sellable; 13 are not.** Sellable = commercial
+redistribution of the data as we poll it, with at most an attribution
+condition. Every licence read from the rights-holder's own page on 2026-12-20
+and quoted verbatim; unreadable pages are marked unreadable, not guessed.
+Full audit: `tasks/spec-licences-sources.md`.
+
+Not sellable (13): `volcano` (Smithsonian GVP -- terms 403 from every route,
+and GVP is the only coordinate source for the US alert levels, so this is the
+highest-risk row), `bmkg`, `afad`, `ash`, `wmo`, `jma_eew`, `cenc`, `ssn`,
+`nrcan`, `noa`, `phivolcs`, `igp`, `ncs`.
+
+- **Four are one email away**: AFAD, NRCan, NOA, PHIVOLCS have no adverse
+  copyright finding, only absent or contradictory statements. NRCan's own
+  open.canada.ca record already says OGL.
+- **Six cannot be fixed by asking**: BMKG (state-revenue regime), CEIC
+  (statutory unified release), IGP (CC BY-NC-ND), SSN UNAM (non-lucrative),
+  WMO ("no right to resell, redistribute, compile"), Wolfx.
+- **PHIVOLCS says it outright**: "Redistribution or charging for access to
+  DOST-PHIVOLCS data is prohibited."
+- **Three terms constrain the product's SHAPE, not its footer**: EMSC licenses
+  records CC BY 4.0 but reserves the database against bulk copying, so selling
+  HISTORY is narrower than selling the API; Meteoalarm and the Met Office
+  impose a 5/10-minute freshness rule **as a licence term**; GDACS, JMA and
+  Meteoalarm all require modification to be disclosed, and we re-derive
+  severity, dedupe and withdraw.
+- **Contradicts a round-1 decision and needs the owner**: `CLAUDE.md` keeps BOM
+  in the WMO top tier because WMO relays it for redistribution. That holds for
+  a free display. It does **not** hold for a paid product -- BOM bars
+  commercial supply to third parties whatever channel it arrived through.
+- Two priors went the other way: the Met Office **NSWWS warnings are expressly
+  commercial-friendly** (the restrictive terms are DataPoint/DataHub, a
+  different product), and **Open-Meteo**, the most open-sounding name, is the
+  one we may not call at all on its free tier -- `place/om.py` already reads
+  the S3 bucket instead, which is correct and must not be "simplified" back.

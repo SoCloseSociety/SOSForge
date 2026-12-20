@@ -1,7 +1,21 @@
 # secrets et donnees locales
 .env
 /backend/data/
-*.jsonl
+/data/
+
+# Journaux d'evenements: ANCRES. Jusqu'au 2026-12-20 cette ligne etait un
+# `*.jsonl` nu, non ancre -- et `git check-ignore -v
+# backend/tests/fixtures/sample.jsonl` confirmait qu'il avalait aussi les
+# fixtures. Or une fixture .jsonl VERBATIM est la seule forme de fixture
+# acceptee dans ce produit (CLAUDE.md, "Verification"): le prochain qui en
+# depose une aurait vu `git add` l'ignorer en silence. Rien n'a ete perdu
+# (`git ls-files "*.jsonl"` etait vide) et les vrais journaux vivent dans
+# /backend/data/, deja ignore ci-dessus. Meme lecon que la section node.
+/backend/*.jsonl
+/*.jsonl
+/tools/*.jsonl
+# ceinture et bretelles: les fixtures restent versionnees, explicitement
+!/backend/tests/fixtures/*.jsonl
 
 # python
 __pycache__/

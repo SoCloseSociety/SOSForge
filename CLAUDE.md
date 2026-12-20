@@ -11,9 +11,25 @@ Product guide. Authoritative for the inside of SOSForge; the SuiteForge
 ## What it is
 
 A real-time tracker for earthquakes, tsunamis, volcanoes and disaster alerts.
-Nineteen public sources merged into one normalized feed, broadcast over
-websocket with a one-second heartbeat. FastAPI + React 19 / Vite / TypeScript /
-Zustand / MapLibre. No API key: everything is public.
+**Thirty-four sources registered, thirty-three enabled by default** (UKEA ships
+off: Meteoalarm's UK feed already relays it word for word), merged into one
+normalized feed, broadcast over websocket with a one-second heartbeat. FastAPI
++ React 19 / Vite / TypeScript / Zustand / MapLibre. No API key is needed to
+READ any of them: they are all public.
+
+> Reading them is free. **Reselling them is not**, and it is not uniform: 20 of
+> the 33 permit commercial redistribution, 13 do not. Before any paid tier,
+> white-label or history export, read `tasks/spec-licences-sources.md` -- it
+> quotes each licence verbatim with the date it was read. Do not re-derive a
+> licence from the agency's type; that file exists because the answer is wrong
+> for five of them.
+
+The count is authoritative in exactly one place -- the code. `SOS_ENABLE_*`
+flags in `backend/app/core/config.py` and `backend/app/sources/registry.py` are
+what "a source" means here, `.env.example` documents every one of them, and
+`make check-env` fails the build when it does not. **This line said "Nineteen"
+until 2026-12-20**, while 34 were registered, which is why the count now has a
+checker behind it instead of a human's memory.
 
 Live at <https://sosforge.soclose.co> (helper VPS, `/root/SAAS/SuiteForge/SOSForge`).
 
@@ -43,6 +59,9 @@ off. Concretely:
 | `backend/app/hub.py` | websocket fan-out, and the slow-client eviction policy |
 | `backend/app/sources/*.py` | each normalizer is pinned to a real schema: never "fix" a field without re-reading the source payload |
 | `frontend/src/live.ts` | reconnection + watchdog: this is what backs the "live" promise |
+| `backend/app/alert_rules.py` | the one alerting rule, four surfaces. Vendored as JSON into the clients; `make alert-rules` regenerates every copy and `make check-alert-rules` fails the build on a stale one |
+| `.env.example` | the operator's only map of the levers that exist. Never edit it from memory: regenerate against the code (`make check-env`, header of the file) |
+| `tools/drill.py` + `backend/tests/test_drill_guards.py` | the only end-to-end notification harness, and the guards that keep a fire drill off anything real (loopback only, its own temp dir only, `[DRILL]` in every event). Never relax a guard to make a drill run somewhere else |
 
 ## Traps verified against the real sources (do not rediscover them)
 
@@ -74,6 +93,18 @@ off. Concretely:
   longitude and use `sources/geometry.py`, which knows the antimeridian. New
   Zealand writes `qualifier: "MT"` and names the volcano only in `rawSigmet`.
   `validTimeTo` is the end (not always +6 h: 2.1 h seen).
+- **Ash SIGMETs, the `dir` field**: it is a **compass point, never a bearing**.
+  Measured over 142 live SIGMETs on 2026-12-20: 119 state a direction and
+  every single one writes `"E"`, `"NE"`, `"ENE"` ... or the literal `"-"`.
+  Not one is a number. Read as degrees it parses as nothing and is dropped
+  silently, 119 times out of 119, which looks exactly like a field the
+  source does not publish.
+- **GDACS `todate` is not an end date for every type**: 82 of 287 live items
+  say `iscurrent=true` and carry a `todate` at or before their own
+  `pubDate` -- an earthquake's `todate` is simply its origin second. Mapped
+  to `expires` unconditionally it publishes 82 already-expired events per
+  cycle and sweeps them immediately. The guard is
+  `expires = stated_end if stated_end > published else None`.
 - **NWS**: identifying User-Agent mandatory; `limit` returns 400 on
   `/alerts/active`; `geometry` is often `null` (UGC zones) -- the alert must stay
   usable without a position. **"Hurricane Force Wind Warning" is NOT a
@@ -274,6 +305,40 @@ off. Concretely:
   the keyless 24 h CSV is 48k raw hotspots), EAWS/avalanche.org (licence of
   the ratings not found; out of season), SACHET India (no licence text,
   polygons behind a WAF), NINA/BBK (no licence text).
+- **Rejected on licence, after reading the terms** (2026-12-20, full audit with
+  verbatim quotes in `tasks/spec-licences-sources.md`): **IOC sea level**
+  ("may not be used for any commercial purposes"), **WHO Disease Outbreak
+  News** ("not for sale or for use in conjunction with commercial purposes"),
+  **WAQI** (forbids redistribution and paid use), **Blitzortung**
+  (non-commercial). None is wired in and none should be. **Open-Meteo is a
+  genuine split, not a rejection**: its *data* is CC BY 4.0 while its *free
+  endpoint* is contractually non-commercial ("You may only use the free API
+  services for non-commercial purposes", with subscription-funded sites named
+  as commercial use). The place report already resolves this correctly by
+  reading the S3 bucket (`place/om.py`) and not `api.open-meteo.com` -- do not
+  "simplify" that back to the API.
+- **Licence traps inside sources we DO use** (2026-12-20, same file). Four that
+  will bite whoever touches them next: **EMSC** licenses per-event records CC
+  BY 4.0 but reserves "the internal databases as such" against "bulk-copying a
+  database", so a history export is not covered by the same grant as the feed.
+  **Meteoalarm and the Met Office both impose a hard freshness condition** --
+  an operationally redistributed warning must reach the reader on average under
+  five minutes and never over ten -- which makes a lagging poller a licence
+  breach and not merely stale data; conveniently the product's own first rule
+  already demands more. **GDACS, JMA and Meteoalarm each require that
+  modification be disclosed**, and this product re-derives severity, dedupes
+  across sources and withdraws events the agency still lists, so our editorial
+  judgement has to read as ours with the agency's own category still visible.
+  **GEOFON renamed**: the required CC BY credit is now "GFZ Helmholtz Centre
+  for Geosciences", and the old "GFZ German Research Centre for Geosciences"
+  appears nowhere on the live site -- a stale credit string is a defective
+  attribution, which is a licence breach.
+- **Robots and paths the operator asks us off** (2026-12-20, not licence but
+  adjacent): `ultimosismo.igp.gob.pe/robots.txt` carries `Disallow: /api/`, and
+  `igp.py` polls `/api/ultimo-sismo/ajaxb` -- inside it. `api.geonet.org.nz/robots.txt`
+  carries `Disallow: /news/`, and `geonet_volcano.py` polls `/news/geonet` (the
+  `/volcano/val` path it mainly needs is fine). Neither is a licence term;
+  both are the operator telling automated clients where not to go.
 - **Climate datasets** (`app/climate.py`): Copernicus Climate Pulse marks
   the last days `PRELIMINARY`; NOAA GML omits missing days (look up "a year
   earlier" within +-3 days); NSIDC v4 has two header lines, every-other-day
@@ -340,15 +405,43 @@ port, so the kill hits the browser tab or the Vite proxy instead of the API).
 ## Commands
 
 ```bash
-make install      # backend venv + npm install
-make dev-api      # API on :8300
-make dev-web      # UI on :5380
-make test         # backend + frontend tests
+make install            # backend venv + npm install
+make dev-api            # API on :8300
+make dev-web            # UI on :5380
+make test               # backend + frontend tests -- the FAST LOOP, not the gate
+make ci                 # everything CI runs, in CI's order. Run this before "done"
 make lint typecheck
-make stop-api     # stop by PORT, never by process pattern
-make smoke        # live state of the sources
-make up           # docker, UI on :8380
+make stop-api           # stop by PORT, never by process pattern
+make smoke              # live state of the sources
+make audit              # live DATA audit, production vs local
+make up                 # docker, UI on :8380
 ```
+
+Gates that exist because something rotted silently:
+
+```bash
+make check-env          # fails if the code reads a setting .env.example omits
+make check-alert-rules  # fails if a vendored alert-rules.json is stale
+make alert-rules        # regenerate it from backend/app/alert_rules.py
+make test-tools         # the tools' own tests (run by NOTHING before round 3)
+make drill              # the only end-to-end notification harness: 8 scenarios,
+                        # every client shape, exits 1 on any divergence
+```
+
+Browser and load tools (`make responsive`, `make location-e2e`, `make ws-load`,
+`make bench`) are listed by `make help`. **`make location-e2e` needs
+`backend/.venv/bin/python -m pip install playwright`**: Playwright is not in
+`backend/pyproject.toml`'s `dev` extra, so `make install` cannot make it
+runnable. The tool says so itself and exits 2 rather than throwing
+`ModuleNotFoundError`.
+
+**`make test` is not the gate, and the difference is not small.** CI also runs
+the agent's own suite, `ruff format --check`, `mypy`, `tsc --noEmit`,
+`npm run build`, the three checkers above and the drill -- and it installs the
+frontend with `npm ci` from the lockfile where the Makefile uses `npm install`,
+so a green `make test` can pass on dependency versions the Docker image never
+builds. `make ci` closes that gap; the full list is in the Makefile above the
+`test` target.
 
 ## Verification: what counts as "done"
 
@@ -360,3 +453,13 @@ real responses, and that is the only accepted form of fixture in this product.
 For a classification or filtering change, "done" also means **measuring the
 before/after on real data**: green tests on hand-picked cases say nothing about
 recall.
+
+For anything that changes **who gets alerted**, "done" means `make drill` is
+green. It replays the eight scenarios through the real pipeline and asserts the
+exact messages every client shape receives, which is the only check in this
+repo that can see the four surfaces disagreeing with each other.
+
+And a new **source** is not done until `.env.example` documents its
+`SOS_ENABLE_*` lever. `make check-env` enforces it, because a source that
+cannot be switched off without a rebuild is a source that stays broken in
+production -- which is exactly how 20 of the 33 were shipped.

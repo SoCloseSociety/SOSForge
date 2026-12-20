@@ -15,9 +15,19 @@ what the code believes.
 The position itself is never written to storage (owner: nothing may be
 fake; a stale position restored on reload would be a guess).
 
-Usage: python3 tools/location_e2e.py [--url http://localhost:5380/] [--shots DIR]
-Exit 1 if any scenario fails. Needs `pip install playwright` (no browser
-download: it drives the installed Google Chrome).
+Usage: make location-e2e        (or: python3 tools/location_e2e.py [--url ...])
+Exit 1 if any scenario fails, 2 if Playwright is not installed.
+
+**Playwright is NOT part of `make install`.** It is not in
+`backend/pyproject.toml`'s `dev` extra, so the venv `make install` builds
+cannot run this tool, and the module-level import used to make that a
+`ModuleNotFoundError` traceback eleven lines into a file nobody had opened.
+Install it into the backend venv before running:
+
+    backend/.venv/bin/python -m pip install playwright
+
+No browser download is needed: it drives the Google Chrome already installed
+on the machine, the same one `tools/responsive.py` drives.
 """
 
 from __future__ import annotations
@@ -27,7 +37,20 @@ import json
 import sys
 import time
 
-from playwright.sync_api import Page, sync_playwright
+try:
+    from playwright.sync_api import Page, sync_playwright
+except ImportError:  # pragma: no cover -- the whole point is the clear message
+    print(
+        "tools/location_e2e.py needs Playwright, which `make install` does not"
+        " install (it is not in backend/pyproject.toml's `dev` extra).\n"
+        "\n"
+        "    backend/.venv/bin/python -m pip install playwright\n"
+        "\n"
+        "No browser download is required: the tool drives the Google Chrome"
+        " already installed on this machine.",
+        file=sys.stderr,
+    )
+    raise SystemExit(2) from None
 
 TOKYO = {"latitude": 35.6812, "longitude": 139.7671}
 OSAKA = {"latitude": 34.6937, "longitude": 135.5022}

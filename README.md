@@ -47,6 +47,12 @@ return nothing new.
 
 ## The thirty-three sources (no API key required)
 
+No API key is needed to **read** any of them. That is not the same as being
+free to **resell** them: 20 of the 33 permit commercial redistribution and 13
+do not, and the split does not follow the kind of organisation. Each licence is
+quoted verbatim, with the date it was read, in
+[`tasks/spec-licences-sources.md`](tasks/spec-licences-sources.md).
+
 **Worldwide**
 
 | Source | Endpoint | Mode | What it adds |
@@ -270,15 +276,35 @@ Websocket messages:
 ## Verification
 
 ```bash
-make test        # 95 backend tests + 77 frontend tests
+make test               # backend + frontend tests (the fast loop)
+make ci                 # everything CI runs, in CI's order
 make lint
-make typecheck   # tsc + mypy
-make smoke       # live state of every source
+make typecheck          # tsc + mypy
+make smoke              # live state of every source
+make drill              # end-to-end notification drill, 8 scenarios, every client
+make check-env          # fails if the code reads a setting .env.example omits
+make check-alert-rules  # fails if a vendored alert-rules.json is stale
 ```
+
+`make test` runs roughly 1 080 backend and 520 frontend tests. **It is not the
+whole gate**: CI also runs the agent's own suite, `ruff format --check`,
+`mypy`, `tsc --noEmit`, `npm run build`, the two checkers above and the
+notification drill, and it installs the frontend with `npm ci` from the
+lockfile where `make install` uses `npm install`. `make ci` runs the lot; the
+exact list of what `make test` skips is in the Makefile, above the `test`
+target. (This block used to claim "95 backend tests + 77 frontend tests", which
+is why the numbers above are rounded and the authoritative answer is the
+command rather than this file.)
 
 Backend fixtures are **verbatim** excerpts of real responses. A unit test on an
 invented payload proves nothing here: this project has been bitten by
 hand-written fixtures that made a working parser look broken.
+
+Every `SOS_*` setting the code reads is documented in `.env.example`, which is
+**regenerated from the code, not maintained by hand** -- see the header of that
+file. `make check-env` fails the build when a setting is missing, which is how
+a source without an operator lever is now caught before release rather than
+during an incident.
 
 ## Design decisions
 

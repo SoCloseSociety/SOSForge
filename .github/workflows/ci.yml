@@ -37,6 +37,43 @@ jobs:
         working-directory: backend
         run: pytest tests -q
 
+      - name: Env example
+        # `.env.example` is the operator's only map of the levers that exist.
+        # On 2026-12-20 it documented 13 SOS_ENABLE_* flags while the code read
+        # 34, so 20 of the 33 live sources could not be switched off without a
+        # rebuild. The checker walks backend/app/ with `ast` and carries no
+        # list of its own, so it cannot drift from the code it checks.
+        run: python3 tools/check_env_example.py
+
+      - name: Alert rules are not stale
+        # backend/app/alert_rules.py is the source of truth; the clients VENDOR
+        # the JSON, because an alarm that waits for a fetch does not fire on a
+        # dead link. A vendored copy that quietly stops matching is how the
+        # four surfaces diverged into 27 contradictory rules in the first
+        # place, and the only symptom is a phone that stays silent.
+        run: python3 tools/check_alert_rules.py
+
+      - name: Tool tests
+        # tools/test_audit_live.py pins the defect detectors of
+        # tools/audit_live.py (the live-data audit). backend/pyproject.toml
+        # sets testpaths = ["tests"], so the "Tests" step above never reaches
+        # it: until round 3 these 7 tests were run by nothing at all. Named
+        # here by path, from the repo root, for exactly that reason.
+        run: python3 -m pytest tools/test_audit_live.py -q
+
+      - name: Notification drill
+        # The only end-to-end notification harness. It starts the real app
+        # in-process on loopback with the real sources OFF and a fresh temp
+        # data dir, replays tools/drills/*.json through the real normalizers,
+        # and asserts the exact messages each client shape receives; it exits
+        # 1 on any divergence. No network: the scenarios are the input.
+        # Its containment is pinned by backend/tests/test_drill_guards.py,
+        # which runs in the "Tests" step above -- never relax those guards to
+        # make this step pass.
+        # Run from the repo root: `pip install -e .` in backend/ puts `app` on
+        # the path, and drill.py resolves tools/drills/ next to itself.
+        run: python3 tools/drill.py check
+
   agent:
     runs-on: ubuntu-latest
     steps:

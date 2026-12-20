@@ -9,6 +9,19 @@ services:
     volumes:
       - sos-data:/srv/data
     restart: unless-stopped
+    # The api service had NO logging block until 2026-12-20, while `web` did.
+    # It was bounded only because /etc/docker/daemon.json on the helper VPS
+    # happens to set a default -- a host file this repo does not own, does not
+    # version and does not check. One rebuilt or migrated host without it and
+    # the json-file driver keeps every line forever on a small VPS shared with
+    # the rest of the suite. The API is also the chatty one (34 sources, a poll
+    # cycle every few seconds). Same 3 x 10 MB as `web`: weeks of logs, bounded
+    # by this file rather than by luck.
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
     # pas de port publie: seul nginx parle a l'API
     expose:
       - '8300'
