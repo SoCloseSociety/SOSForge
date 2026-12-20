@@ -6,12 +6,22 @@ been closed. The US Drought Monitor map of 2026-10-22 had D3 (extreme) and
 D4 (exceptional) drought over 30 separate regions of at least 0.25 square
 degrees (about 2500 km2).
 
-Licence (droughtmonitor.unl.edu/About/Permission.aspx): reproduction allowed
-with the credit "The U.S. Drought Monitor is jointly produced by the National
-Drought Mitigation Center at the University of Nebraska-Lincoln, the United
-States Department of Agriculture, the National Oceanic and Atmospheric
-Administration and the National Aeronautics and Space Administration. Map
-courtesy of NDMC."
+Licence (droughtmonitor.unl.edu/About/Permission.aspx, re-read 2026-12-20):
+commercial use is explicitly authorized, and the credit is mandatory ("must"),
+unlike the USGS "we ask". The served string lives in `sources/licences.py` and
+is the only copy; this is the quote it was taken from:
+
+    "The U.S. Drought Monitor is jointly produced by the National Drought
+    Mitigation Center at the University of Nebraska-Lincoln, the U.S.
+    Department of Agriculture, the National Oceanic and Atmospheric
+    Administration and NASA. [Map / Data] courtesy of NDMC, via
+    https://droughtmonitor.unl.edu."
+
+This docstring carried an older wording until 2026-12-20 -- "the United States
+Department of Agriculture", "the National Aeronautics and Space
+Administration", and no `via` URL at all. On the one source whose credit is
+mandatory, the stored credit was the wrong one, which is why the string is now
+in a table a test can check instead of in prose.
 
 Traps verified against the real file (captured 2026-10-27):
 

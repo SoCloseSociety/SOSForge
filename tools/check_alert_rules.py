@@ -14,13 +14,22 @@ stops matching. Then the surfaces diverge again, silently, and the only sign
 is a phone that stays quiet. This turns that into a red build.
 
 It does NOT carry a list of client paths. It WALKS the repo for every file
-named `alert-rules.json` or `alert_rules.json` (skipping `node_modules`,
-`.venv`, `build`, `dist` and the like) and asserts each one byte-for-byte
-against what `alert_rules.table_json()` produces right now. A lane that
-vendors a new copy anywhere is covered the moment it commits the file, without
-touching this script. `alert-rules-matrix.json` is a different artefact (a
-test matrix, not the table) and does not match either name, so it is left
-alone.
+named `alert-rules.json`, `alert_rules.json` or `alertRules.json` (skipping
+`node_modules`, `.venv`, `build`, `dist` and the like) and asserts each one
+byte-for-byte against what `alert_rules.table_json()` produces right now. A
+lane that vendors a new copy anywhere is covered the moment it commits the
+file, without touching this script. `alert-rules-matrix.json` is a different
+artefact (a test matrix, not the table) and matches none of the three names,
+so it is left alone.
+
+The camelCase spelling is in that list because the web client vendors its copy
+as `frontend/src/data/alertRules.json`, and for a while this script could not
+see it: `make alert-rules` said it regenerated the table "everywhere" and
+silently skipped the one copy the browser actually loads, so the next
+`make alert-rules` left the web stale and only the frontend's own contract test
+("the vendored table IS the generated table") caught it, one suite later.
+Adding a fourth spelling is cheaper than that detour -- extend this set rather
+than renaming a client's file to suit the script.
 
 Usage:
     python3 tools/check_alert_rules.py            # check, exit 1 if stale
@@ -41,7 +50,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 BACKEND = REPO_ROOT / "backend"
 CANONICAL = BACKEND / "app" / "data" / "alert-rules.json"
 
-VENDORED_NAMES = {"alert-rules.json", "alert_rules.json"}
+VENDORED_NAMES = {"alert-rules.json", "alert_rules.json", "alertRules.json"}
 SKIP_DIRS = {
     "node_modules",
     ".venv",

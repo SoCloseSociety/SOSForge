@@ -39,6 +39,15 @@ export interface SosEvent {
   country: string | null;
   country_code: string | null;
   severity: Severity;
+  /** The tier the ISSUING agency itself published, when it published one: the
+   * Meteoalarm colour, the NWS product word ("Warning", "Watch", "Advisory"),
+   * the CAP `<severity>` as sent. Absent on a server that predates it, and
+   * null for a source that publishes no tier of its own.
+   *
+   * It NEVER changes the colour on screen -- `severity` stays what this
+   * product derived, demotions and all. It decides only what may make a
+   * noise: see `clearsFloor`. */
+  official_tier?: Severity | null;
   /** declared ONGOING by its source (active fire, live storm, running warning).
    * It stays relevant while it runs, unlike a past earthquake. */
   ongoing: boolean;
@@ -218,6 +227,31 @@ export interface SourceHealth {
   /** a poll returned anything (the old meaning of "last event"): never shown
    * as an event time */
   last_delivery_at?: string | null;
+  /** the terms this agency publishes and the credit it asks for in return.
+   * Absent on a server that predates it; `null` for a source the server's
+   * own table does not know, which is NOT the same as "no credit required"
+   * (that is a real object with `credit: null`). */
+  licence?: SourceLicence | null;
+}
+
+/** What one agency lets us do, as read from its own terms. Mirrors
+ * `backend/app/sources/licences.py`, itself a transcription of
+ * `tasks/spec-licences-sources.md`. */
+export interface SourceLicence {
+  /** short name of the instrument: "CC BY 4.0", "OGL v3", "terms not found" */
+  licence: string;
+  /** the attribution to show, verbatim where the agency publishes wording.
+   * `null` means none is required, not that none is welcome. */
+  credit: string | null;
+  terms_url: string;
+  /** the audit's verdict on commercial redistribution. Operator data: it is
+   * served so the question has one answer, and it is NOT rendered. */
+  commercial: "yes" | "no" | "unknown";
+  /** do we change the agency's output? CC BY, GDACS, JMA and Meteoalarm each
+   * require that this be disclosed, so when true the UI says so. */
+  modified: boolean;
+  /** the one caveat that bites a paid tier or a white-label. Operator data. */
+  note: string | null;
 }
 
 export type ServerMessage =

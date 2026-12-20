@@ -61,6 +61,12 @@ LABELS: dict[str, str] = {
     "ncs": "NCS (India)",
     "ukea": "Environment Agency (England)",
     "usdm": "US Drought Monitor",
+    # An enrichment, but a supervised source like any other since round 3:
+    # it has a health row and it shows in `/api/sources`. It held its own
+    # label privately until 2026-12-20, so this map -- which this comment
+    # promises is every source -- was one short, and the licence table keyed
+    # on it inherited the same hole.
+    "felt": "EMSC felt reports",
 }
 
 

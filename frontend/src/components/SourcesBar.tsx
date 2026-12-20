@@ -350,6 +350,32 @@ function SourceDetail({ source, now, onClose }: { source: SourceHealth; now: num
             </dd>
           </>
         ) : null}
+        {/* Attribution. Reading these feeds is free; twelve of them require a
+            credit in return, and this panel was the only place the product
+            could honestly give one -- the place report and the climate panel
+            each had theirs, the live feed had none. `commercial` and `note`
+            are deliberately NOT rendered: they are the operator's answer to
+            "may we sell this", not the reader's. */}
+        {source.licence ? (
+          <>
+            <dt>{t('footer.licence.label')}</dt>
+            <dd className="source-licence">
+              {source.licence.licence}{' '}
+              <a href={source.licence.terms_url} target="_blank" rel="noreferrer noopener">
+                {t('footer.licence.terms')}
+              </a>
+            </dd>
+            {source.licence.credit ? (
+              <>
+                <dt>{t('footer.credit.label')}</dt>
+                <dd className="source-credit">{source.licence.credit}</dd>
+              </>
+            ) : null}
+            {source.licence.modified ? (
+              <dd className="source-modified">{t('footer.licence.modified')}</dd>
+            ) : null}
+          </>
+        ) : null}
       </dl>
     </div>
   )

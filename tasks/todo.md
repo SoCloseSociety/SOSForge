@@ -2855,3 +2855,89 @@ accepted; the coverage lens refuted two claims, both fixed here:
       source loses its first cancel by itself (no anyio), proves the
       re-cancel whatever anyio does. Both fail on the unfixed shutdown,
       including the two-await variant.
+
+## Lane L -- the feed's sources had no attribution surface (2026-12-20)
+
+**Found while clearing the round-3 follow-ups.** `tasks/spec-licences-sources.md`
+reads every one of the 34 licences and records, per source, the credit string the
+agency requires. None of it reached the product. `/api/sources` exposes
+`connected / degraded / errors / events_seen / label / last_* / mode / name /
+newest_event_time` -- health only, no licence, no credit, no terms link. The
+place report and the climate panel each carry a real `Attribution and licence`
+block; the live feed, which is the product, carries none.
+
+That is not cosmetic. Twelve of the 34 are `attribution required`, and the audit
+calls out GEOFON by name: the credit is now "GFZ Helmholtz Centre for
+Geosciences" and a stale string is a defective attribution, which is a licence
+breach. CC BY also requires that modification be disclosed, and this product
+re-derives severity, dedupes across sources and withdraws events the agency
+still lists.
+
+- [x] `backend/app/sources/licences.py`: one entry per registry key -- licence
+      name, the verbatim required credit, terms URL, commercial verdict, and
+      whether we modify the data. Strings copied from the audit, not re-derived.
+- [x] `/api/sources` carries it, so every client can show it without a second call
+- [x] a test that every registered key has an entry, so a new source cannot ship
+      without one (the `check-env` philosophy: the code is the count)
+- [x] the footer renders the credit behind "Voir plus" (global UI rule)
+- [x] `usdm.py`'s out-of-date credit docstring, flagged by the audit for lane B1
+
+**Not decided here**: the commercial verdicts are recorded as the audit found
+them. Twelve rows are `non-commercial only` or `terms not found`. Shipping a
+paid tier is the owner's call and `tasks/spec-licences-sources.md` Appendix B is
+the cheapest path through it. This lane makes the position visible, it does not
+change it.
+
+## Lane M -- the drill was RED on what we had just shipped (2026-12-20)
+
+Found by running `make drill` after the round-3 deploy, on a hunch that
+`make ci` was quieter than CI. It was.
+
+**The defect.** Amendment 2 ("the severity floor reads the ISSUER'S tier")
+shipped in Android and in the vendored rules table, and in NEITHER the desktop
+agent NOR the web. So `backend/app/data/alert-rules.json` -- the file all three
+clients carry -- declared `severity_floor.subject = "official_rank if
+official_tier is not null else severity_rank"` while two of the three surfaces
+ignored it. A declared rule that two clients disobey is worse than no rule:
+nothing on screen says the phone and the laptop will behave differently.
+
+Concretely, a Met Office AMBER wind warning is published `moderate` here (the
+CAP rule demotes a forecast one rung, which is right on screen), the floor for
+a storm is `severe`, and so the agent and the browser said **nothing at all**
+about a warning its own issuer had coloured amber. The phone rang.
+
+- [x] `agent/sosforge_agent/proximity.py`: `floor_subject_rank()`, used by the
+      `concerns()` floor. An unknown tier falls back instead of silencing.
+- [x] `frontend/src/alarm.ts`: same rule in `clearsFloor`, tsunami override kept
+- [x] `frontend/src/types.ts`: `official_tier` on `SosEvent`, documented as
+      never touching the colour
+- [x] tests on both surfaces, including "the issuer can LOWER as well as raise"
+- [x] **measured on the live feed**, 300 events, 100 carrying an issuer tier:
+      **22 cleared the floor before, 112 after. 90 gained, 0 lost.** Every one
+      gained is an orange/amber warning the agency itself called severe:
+      44 Meteoalarm floods, 40 Meteoalarm storms, 6 NWS storm Warnings. That
+      matches the Android measurement already shipped (0.8 per city per day).
+
+**Why it reached production: `make ci` did not run the drill.** CLAUDE.md says
+"CI also runs ... the drill" and `make ci`'s own help says "everything CI runs,
+in CI's order". `.github/workflows/ci.yml` does run it; the Makefile target did
+not. So the one harness that can see the four surfaces disagree was absent from
+the command the repo tells you to run before saying "done".
+
+- [x] `make ci` now ends with `$(MAKE) drill`
+
+**And the drill's own suite had a flake that hid behind it.**
+`alertRound3.test.tsx > is forgotten and counted, and rings once the permission
+comes back` failed about one run in three, measured 2 of 6 and then 10 of 10
+after the fix. `useWatchAlarms` keys its "notifications allowed again" effect on
+`now`; three tests rerendered with `Date.now()` twice in a row, and two calls in
+the same millisecond are ONE render to React, so the refusal was never
+forgotten. The product was never at fault -- its `now` is the one-second tick.
+
+- [x] a `clock()` helper that always advances, at the three rerendering sites.
+      The single-render site keeps the wall clock: it cannot race.
+
+**Left for whoever owns the agent next**: the web and Android both treat a
+tsunami flag as clearing the floor outright; the agent does not do it at that
+site. The drill does not currently cover that case, so it is a suspicion, not a
+finding.

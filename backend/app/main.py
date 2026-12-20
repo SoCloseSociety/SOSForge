@@ -61,6 +61,7 @@ from app.sources.geonet_volcano import GeonetVolcanoSource
 from app.sources.hazards import AshSource, EonetSource, NhcSource
 from app.sources.igp import IgpSource
 from app.sources.jma_tsunami import JmaTsunamiSource
+from app.sources.licences import licence_payload
 from app.sources.nws import NwsSource
 from app.sources.phivolcs import PhivolcsSource
 from app.sources.regional import (
@@ -966,10 +967,23 @@ async def api_sources() -> dict:
     # returns 763 every poll), `ingested` what actually entered the store.
     # Showing only the former gave misleading observability.
     ingested = store.counters
+    # additive: the terms each agency publishes, and the credit it requires in
+    # return (app/sources/licences.py, itself a transcription of
+    # tasks/spec-licences-sources.md). Twelve of these sources require
+    # attribution and the feed had nowhere to show it, while the place report
+    # and the climate panel both carried a proper one. Served here rather than
+    # on a route of its own so the footer, which already reads this, needs no
+    # second call. `None` for a key the table does not know, which the test
+    # `test_licences.py` makes impossible for a registered source.
     return {
         "server_time": utcnow().isoformat(),
         "sources": [
-            {**s.health.snapshot(), "mode": s.kind, "ingested": ingested.get(s.name, 0)}
+            {
+                **s.health.snapshot(),
+                "mode": s.kind,
+                "ingested": ingested.get(s.name, 0),
+                "licence": licence_payload(s.name),
+            }
             for s in sources
         ],
     }

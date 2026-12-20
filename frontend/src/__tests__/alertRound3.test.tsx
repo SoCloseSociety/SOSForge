@@ -41,6 +41,26 @@ const flush = () =>
     for (let i = 0; i < 10; i += 1) await Promise.resolve()
   })
 
+/** A clock that always moves.
+ *
+ * `useWatchAlarms` is driven by the server's one-second tick and keys effects
+ * on `now` -- among them "notifications are allowed again, so forget what the
+ * browser refused". A test that rerendered with `Date.now()` twice in a row
+ * could hand it the SAME millisecond twice; React then skips the effect, the
+ * refusal is never forgotten and nothing rings. That test failed about one run
+ * in three, on machine speed alone, and the product was never at fault: its
+ * `now` comes from a tick that always advances.
+ *
+ * Every test that RERENDERS takes its `now` from here, so a second pass is
+ * always a later instant. A test that renders once does not need it. */
+const clock = () => {
+  let t = Date.now()
+  return () => {
+    t += 1000
+    return t
+  }
+}
+
 beforeEach(() => {
   resetStore()
   localStorage.clear()
@@ -202,7 +222,8 @@ describe('rule 8: the first read is history', () => {
       baselined: true,
     })
     // outside the hour and not ongoing: silence, as the recency rule says
-    const { rerender } = renderHook(({ events }) => useWatchAlarms(events, Date.now()), {
+    const tick = clock()
+    const { rerender } = renderHook(({ events }) => useWatchAlarms(events, tick()), {
       initialProps: { events: [twoHoursOld] },
     })
     await flush()
@@ -350,7 +371,8 @@ describe('rule 11: a retired id never alarms again', () => {
       snapshotRemaining: 0,
       baselined: true,
     })
-    const { rerender } = renderHook(({ events }) => useWatchAlarms(events, Date.now()), {
+    const tick = clock()
+    const { rerender } = renderHook(({ events }) => useWatchAlarms(events, tick()), {
       initialProps: { events: [tsunamiForecast()] },
     })
     await flush()
@@ -514,7 +536,8 @@ describe('a notification the system REFUSES is not remembered as rung', () => {
       snapshotRemaining: 0,
       baselined: true,
     })
-    const { rerender } = renderHook(({ events }) => useWatchAlarms(events, Date.now()), {
+    const tick = clock()
+    const { rerender } = renderHook(({ events }) => useWatchAlarms(events, tick()), {
       initialProps: { events: [quake()] },
     })
     await flush()

@@ -1,7 +1,7 @@
 /** Proximity alarms decide whether to interrupt someone. Both failure modes are
  * bad: staying silent when it matters, and crying wolf until they turn it off. */
 import { describe, expect, it } from 'vitest'
-import { alarmsFor, concerns, reachOf } from '../alarm'
+import { alarmsFor, clearsFloor, concerns, reachOf } from '../alarm'
 import { NOW, makeEvent, minutesAgo } from './helpers'
 
 const PARIS: [number, number] = [48.8566, 2.3522]
@@ -134,5 +134,59 @@ describe('ordering', () => {
     })
     const alarms = alarmsFor([further, near], PARIS[0], PARIS[1], HOUR, NOW)
     expect(alarms.map((a) => a.event.id)).toEqual(['near', 'further'])
+  })
+})
+
+describe('rule 3: the floor reads the issuing agency, not our own demotion', () => {
+  /**
+   * Amendment 2 of tasks/spec-alert-rules-round3.md.
+   *
+   * The severity this product SHOWS is its own: the CAP rule demotes a
+   * forecast one rung and `certainty: Possible` one more, which is right on
+   * screen. Measured against that, the client was quieter than the agency: a
+   * Met Office AMBER wind warning comes out `moderate` here while the floor
+   * for a storm is `severe`, so an amber warning rang nowhere.
+   *
+   * Android shipped this on 2026-12-20 while the web and the desktop agent did
+   * not, so the vendored table declared a rule the surfaces obeyed
+   * differently. `make drill` scenario 05 is what saw it.
+   */
+  it('an amber storm warning shown as moderate clears the severe floor', () => {
+    const amber = makeEvent({ kind: 'storm', severity: 'moderate', official_tier: 'severe' })
+    expect(clearsFloor(amber)).toBe(true)
+    // and the colour on screen is untouched
+    expect(amber.severity).toBe('moderate')
+  })
+
+  it('without an issuer tier, the behaviour is exactly what it was', () => {
+    expect(clearsFloor(makeEvent({ kind: 'storm', severity: 'moderate' }))).toBe(false)
+    expect(clearsFloor(makeEvent({ kind: 'storm', severity: 'severe' }))).toBe(true)
+    expect(
+      clearsFloor(makeEvent({ kind: 'storm', severity: 'moderate', official_tier: null })),
+    ).toBe(false)
+  })
+
+  it('the issuer lowers as well as raises: it is the subject, not a maximum', () => {
+    const advisory = makeEvent({ kind: 'storm', severity: 'severe', official_tier: 'minor' })
+    expect(clearsFloor(advisory)).toBe(false)
+  })
+
+  it('a tier this build does not know falls back instead of silencing', () => {
+    const odd = makeEvent({
+      kind: 'storm',
+      severity: 'extreme',
+      official_tier: 'carmine' as never,
+    })
+    expect(clearsFloor(odd)).toBe(true)
+  })
+
+  it('a tsunami still overrides everything', () => {
+    const quiet = makeEvent({
+      kind: 'tsunami',
+      severity: 'info',
+      official_tier: 'minor',
+      tsunami: true,
+    })
+    expect(clearsFloor(quiet)).toBe(true)
   })
 })

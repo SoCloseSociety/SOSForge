@@ -343,3 +343,73 @@ class TestTheSharedFixtureMatrix:
                 f"{MATRIX} has not been committed: the local copy at "
                 f"{LOCAL_MATRIX} is what ran, and it must be replaced by the shared one"
             )
+
+
+class TestRule3TheFloorReadsTheIssuersTier:
+    """Amendment 2 of tasks/spec-alert-rules-round3.md.
+
+    The severity we SHOW is ours: the CAP rule demotes a forecast one rung and
+    `certainty: Possible` one more. Measured against that, this agent was
+    quieter than the agency -- a Met Office AMBER wind warning is `moderate`
+    here and the floor for a storm is `severe`, so an amber warning rang
+    nowhere. The floor now reads the issuer's own tier when there is one.
+
+    Android shipped this on 2026-12-20 and this agent did not, so the vendored
+    table declared a rule two surfaces obeyed differently. `make drill`
+    scenario 05 is what caught it, which is the whole reason that harness
+    exists.
+    """
+
+    def test_an_amber_warning_shown_as_moderate_still_rings(self):
+        from sosforge_agent.proximity import floor_subject_rank, severity_rank
+
+        amber = {"severity": "moderate", "official_tier": "severe", "kind": "storm"}
+        assert severity_rank(amber) == 2, "the colour on screen is unchanged"
+        assert floor_subject_rank(amber) == 3, "the floor reads the issuer"
+
+    def test_without_an_issuer_tier_nothing_changes(self):
+        from sosforge_agent.proximity import floor_subject_rank, severity_rank
+
+        for severity in ("info", "minor", "moderate", "severe", "extreme"):
+            event = {"severity": severity, "kind": "earthquake"}
+            assert floor_subject_rank(event) == severity_rank(event)
+            assert floor_subject_rank({**event, "official_tier": None}) == severity_rank(event)
+
+    def test_an_unknown_tier_falls_back_instead_of_silencing(self):
+        """A word this build does not know must not read as rank 0: that would
+        turn a server that adds a tier into a client that goes quiet."""
+        from sosforge_agent.proximity import floor_subject_rank
+
+        event = {"severity": "extreme", "official_tier": "carmine", "kind": "storm"}
+        assert floor_subject_rank(event) == 4
+
+    def test_the_issuer_can_lower_as_well_as_raise(self):
+        """It is the subject of the comparison, not a maximum. An agency that
+        calls its own product an Advisory does not get promoted by our scale."""
+        from sosforge_agent.proximity import floor_subject_rank
+
+        event = {"severity": "severe", "official_tier": "minor", "kind": "storm"}
+        assert floor_subject_rank(event) == 1
+
+    def test_the_decision_itself_uses_it(self):
+        """Not just the helper: the Decision that actually notifies."""
+        from sosforge_agent.proximity import concerns
+
+        amber = {
+            "kind": "storm",
+            "severity": "moderate",
+            "official_tier": "severe",
+            "lat": 48.9,
+            "lon": 2.4,
+            "tsunami": False,
+        }
+        near = concerns(amber, 48.8566, 2.3522, max_distance_km=300)
+        assert near.notify is True, near.reason
+        without = concerns(
+            {k: v for k, v in amber.items() if k != "official_tier"},
+            48.8566,
+            2.3522,
+            max_distance_km=300,
+        )
+        assert without.notify is False, "and this is what it used to do"
+        assert "threshold" in without.reason

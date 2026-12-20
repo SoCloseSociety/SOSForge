@@ -7,7 +7,12 @@
 #
 # Checks, each printed PASS / FAIL, exit 1 when any fails:
 #   1. targetSdk   >= 36 (Android 16)
-#   2. version     versionCode > the last one shipped (dist/.last-version-code), versionName X.Y.Z
+#   2. version     versionCode > the last one built HERE (dist/.last-version-code), versionName
+#                  X.Y.Z. That file is local and gitignored, so a clean build or a fresh clone
+#                  resets it to 0 and this line degrades to "0 < anything". It is a convenience,
+#                  NOT the guard: what users were actually offered is the live
+#                  <server>/download/latest.json, and tools/publish_apk.py reads it and refuses a
+#                  downgrade, or the same code with a different hash, at publish time.
 #   3. permissions an ALLOWLIST: anything a library merges in is a FAIL until reviewed and added here
 #   4. 16 KB       every 64-bit .so (MapLibre ships them) has 16 KB aligned LOAD segments, and the APK
 #                  passes zipalign -c -P 16

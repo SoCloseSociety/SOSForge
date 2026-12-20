@@ -2631,6 +2631,31 @@ a {
   min-width: 0;
 }
 
+/* Attribution, inside the same two-column grid as the health rows.
+   The credit is a SENTENCE an agency published, not a machine value, so it
+   drops the monospace the other dd's use and keeps `overflow-wrap: anywhere`
+   from the dd rule above -- some of these strings are long (the US Drought
+   Monitor names four agencies and a URL) and the narrowest card this product
+   supports is 280 px at 200 % text. */
+.source-licence a {
+  color: inherit;
+}
+
+.source-credit {
+  font-family: inherit;
+  color: var(--t2);
+}
+
+/* No <dt> of its own: the disclosure belongs to the whole block, so it spans
+   both columns instead of landing in the label column. */
+.source-modified {
+  grid-column: 1 / -1;
+  font-family: inherit;
+  font-size: 0.92em;
+  color: var(--t3);
+  margin-top: 2px;
+}
+
 /* one failing feed per line, its own error beside it */
 .source-failed {
   margin: 0;

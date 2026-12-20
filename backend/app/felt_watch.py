@@ -54,7 +54,7 @@ class FeltReportSource(Source):
         super().__init__()
         self.lookup = lookup
         self.cache = cache or FeltReportCache()
-        self.health = SourceHealth(self.name, "EMSC felt reports")
+        self.health = SourceHealth(self.name)  # label from sources.base.LABELS
 
     async def run(self, emit: Emit) -> None:
         """One poll per cycle, each one marked on the health row.

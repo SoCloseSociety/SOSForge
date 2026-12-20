@@ -92,6 +92,12 @@ test-tools: ## the tools' own tests (audit_live defect detectors + drill guards)
 	cd backend && .venv/bin/python -m pytest tests/test_drill_guards.py -q
 
 ci: ## everything CI runs, in CI's order -- a green here is a green there
+# The drill is LAST because it is the slowest, but it is not optional: it is the
+# only check that can see the four alerting surfaces disagree with each other.
+# It was missing from this target until 2026-12-20 while .github/workflows/ci.yml
+# ran it, so `make ci` was green on a tree where the desktop agent and the web
+# ignored a rule the vendored table declared and Android obeyed -- which is
+# exactly the divergence the drill exists to catch, and it shipped.
 	cd backend && .venv/bin/ruff check app tests
 	cd backend && .venv/bin/ruff format --check app tests
 	cd backend && .venv/bin/python -m mypy app
@@ -103,6 +109,7 @@ ci: ## everything CI runs, in CI's order -- a green here is a green there
 	cd frontend && npx tsc --noEmit
 	cd frontend && npx vitest run
 	cd frontend && npm run build
+	$(MAKE) drill
 
 check-env: ## fail if the code reads a setting .env.example does not document
 	@$(PY) tools/check_env_example.py

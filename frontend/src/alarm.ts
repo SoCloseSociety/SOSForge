@@ -324,10 +324,27 @@ export function isNews(
 /** Does this event clear its kind's severity floor (rule 3)?
  *
  * A tsunami flag overrides the scale: it is the one thing worth an alarm
- * whatever the label says. */
+ * whatever the label says.
+ *
+ * The floor is measured against the ISSUER'S own tier when the source
+ * published one, not against the severity we show. The two differ on purpose:
+ * the CAP rule demotes a forecast one rung and `certainty: Possible` one more,
+ * which is right on screen -- a warning that may not happen should not look
+ * like one that is happening -- but applying it to the floor as well made this
+ * client quieter than the agency. A Met Office AMBER wind warning comes out
+ * `moderate` here while the floor for a storm is `severe`, so an amber warning
+ * made no sound at all.
+ *
+ * The colour on screen is untouched. This decides only what may ring.
+ * `severity_floor.subject` in the vendored table says exactly this, and the
+ * table is what every surface agrees to. */
 export function clearsFloor(event: SosEvent): boolean {
   if (event.tsunami) return true
-  return RANK[event.severity] >= RANK[minSeverityOf(event.kind)]
+  // An unknown word is not a reason to go quiet: fall back to our own.
+  const subject = (event.official_tier && RANK[event.official_tier] !== undefined)
+    ? RANK[event.official_tier]
+    : RANK[event.severity]
+  return subject >= RANK[minSeverityOf(event.kind)]
 }
 
 /** Does this event concern the watched place, right now?

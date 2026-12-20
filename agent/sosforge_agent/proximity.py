@@ -194,6 +194,36 @@ def severity_rank(event: dict) -> int:
     return SEVERITY_RANK.get(str(event.get("severity") or "info"), 0)
 
 
+def floor_subject_rank(event: dict) -> int:
+    """What rule 3's floor is measured against.
+
+    The severity this product SHOWS is its own: the CAP rule demotes a
+    forecast one rung and `certainty: Possible` one more, which is right on
+    screen -- a warning that may not happen should not look like one that is
+    happening. But applying that demotion to the floor as well made this agent
+    quieter than the agency that issued the warning: a Met Office AMBER wind
+    warning comes out `moderate` here, and the floor for a storm is `severe`,
+    so the agent said nothing at all about a warning its issuer had coloured
+    amber.
+
+    So the floor reads the ISSUER'S own tier when the source published one
+    (`official_tier`: the Meteoalarm colour, the NWS product word, the CAP
+    `<severity>` as sent), and our re-derived severity otherwise. The colour on
+    screen is untouched -- this decides only what may make a noise.
+
+    This is `severity_floor.subject` in the vendored table, which every surface
+    carries. Android implemented it on 2026-12-20 and this agent did not, so
+    the two disagreed for a day while the table declared the rule to both; the
+    notification drill is what saw it (scenario 05, agent_paris silent).
+    """
+    official = event.get("official_tier")
+    if official:
+        # An unknown word is not a reason to go quiet: fall back rather than
+        # treat it as rank 0.
+        return SEVERITY_RANK.get(str(official), severity_rank(event))
+    return severity_rank(event)
+
+
 @dataclass(frozen=True)
 class Decision:
     notify: bool
@@ -293,7 +323,7 @@ def concerns(
 
     # rule 3: the kind's own floor, never below the owner's choice
     floor = min_severity_for(kind, min_severity)
-    if severity_rank(event) < SEVERITY_RANK.get(floor, 3):
+    if floor_subject_rank(event) < SEVERITY_RANK.get(floor, 3):
         return Decision(False, None, f"below the {floor} threshold for a {kind.replace('_', ' ')}")
 
     if (lat is None or lon is None) and box is None:
