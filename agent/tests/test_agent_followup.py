@@ -150,7 +150,7 @@ class TestAnAreaIsMeasuredByItsArea:
         warning = {
             "id": "meteoalarm:GB_u1",
             "kind": "storm",
-            "severity": "moderate",
+            "severity": "severe",
             "lat": 51.2,
             "lon": -1.5,
             "bbox": list(UK_AREA),
@@ -160,6 +160,22 @@ class TestAnAreaIsMeasuredByItsArea:
         assert decision.notify, decision.reason
         _head, body = format_event(warning, decision)
         assert "area" in body
+
+    def test_a_moderate_storm_is_below_its_kind_s_floor(self):
+        """Rule 3, and a REAL loss next to the agent's old single floor: the
+        same UK area at `moderate` used to ring. A storm is a severe-and-above
+        hazard in the shared table, which is what the browser has always done,
+        and the agent is now the same product as the browser."""
+        warning = {
+            "id": "meteoalarm:GB_u1",
+            "kind": "storm",
+            "severity": "moderate",
+            "bbox": list(UK_AREA),
+            "place": "South East England",
+        }
+        decision = should_notify(warning, *PARIS, max_distance_km=300)
+        assert not decision.notify
+        assert "storm" in decision.reason
 
     def test_an_area_with_no_point_is_still_placed_by_its_box(self):
         warning = {

@@ -69,14 +69,16 @@ async def test_run_once_marks_a_connection_that_delivered():
     assert agent.delivered
 
 
-async def test_failed_attempts_back_off_up_to_a_minute(monkeypatch):
+async def test_failed_attempts_back_off_to_the_shared_ceiling(monkeypatch):
+    """15 s, the browser's ceiling and the app's. At 60 s this agent was deaf
+    four times longer than a tab on the same machine, after the same blip."""
     slept = await _drive(_agent(), monkeypatch, [False] * 8, sleeps=8)
-    assert slept == [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 60.0, 60.0]
+    assert slept == [1.0, 2.0, 4.0, 8.0, 15.0, 15.0, 15.0, 15.0]
 
 
 async def test_a_connection_that_worked_resets_the_backoff(monkeypatch):
     # a bad night, then a session that delivered, then a blip
     slept = await _drive(_agent(), monkeypatch, [False] * 7 + [True, False], sleeps=9)
-    assert slept[6] == 60.0
+    assert slept[6] == 15.0
     assert slept[7] == 1.0, "a drop after a working session waited out the old backoff"
     assert slept[8] == 2.0

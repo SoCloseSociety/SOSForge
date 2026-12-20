@@ -14,9 +14,10 @@ import logging
 import sys
 import urllib.parse
 import urllib.request
+from dataclasses import replace
 from pathlib import Path
 
-from .agent import Agent, main_async
+from .agent import Agent, api_base_of, main_async
 from .config import DEFAULT_PATH, DEFAULT_URL, Config
 from .notify import notify
 
@@ -36,10 +37,6 @@ def geocode(api_base: str, query: str) -> list[dict]:
     except Exception as exc:  # noqa: BLE001 -- offline, DNS, a proxy: all the same here
         print(f"Could not reach the geocoder ({exc}).", file=sys.stderr)
         return []
-
-
-def api_base_of(ws_url: str) -> str:
-    return ws_url.replace("wss://", "https://").replace("ws://", "http://").removesuffix("/ws")
 
 
 def ask_for_a_place(api_base: str) -> tuple[float, float, str, str | None] | None:
@@ -68,33 +65,21 @@ def ask_for_a_place(api_base: str) -> tuple[float, float, str, str | None] | Non
     return float(row["lat"]), float(row["lon"]), row["name"], row.get("country_code")
 
 
-def locate() -> tuple[float, float, str, str | None] | None:
-    """Rough position from the IP address, as a STARTING POINT only.
-
-    City-level and sometimes wrong by a country -- which is why it is offered
-    as a default to confirm, never used silently. Anyone who wants precision
-    types their coordinates; this exists so the first run is not a chore.
-    """
-    try:
-        with urllib.request.urlopen("https://ipapi.co/json/", timeout=8) as response:
-            data = json.load(response)
-        lat, lon = float(data["latitude"]), float(data["longitude"])
-        label = f"{data.get('city') or '?'}, {data.get('country_name') or '?'}"
-        return lat, lon, label, str(data.get("country_code") or "") or None
-    except Exception:  # noqa: BLE001 -- a best-effort convenience, never a dependency
-        return None
-
-
 def cmd_setup(args: argparse.Namespace) -> int:
     path = Path(args.config)
     lat, lon, label = args.lat, args.lon, args.label
     country = args.country
     api_base = api_base_of(args.url)
 
-    # Three ways in, in order of how much they can be trusted: coordinates you
-    # typed, a place you named, then a guess from your IP address. The last one
-    # is city-level at best, sometimes wrong by a country, and it is a public
-    # service that rate-limits -- so it is the fallback, never the only path.
+    # Two ways in, and NEITHER of them tells anyone where you are. Coordinates
+    # you typed, or a place you named -- looked up through SOSForge's own
+    # geocoder, which is the service this agent already talks to.
+    #
+    # There used to be a third: ipapi.co, asked for a position "from your IP".
+    # That sent the owner's IP address to a third party nobody chose, to
+    # produce a city-level guess, in a program whose own module docstring
+    # promises that the position never leaves the machine. The promise and the
+    # code now agree (round 3, item 8).
     if (lat is None or lon is None) and args.city:
         found = geocode(api_base, args.city)
         if not found:
@@ -107,22 +92,21 @@ def cmd_setup(args: argparse.Namespace) -> int:
         print(f"Found: {row['name']}")
 
     if lat is None or lon is None:
-        guess = locate() or ask_for_a_place(api_base)
+        guess = ask_for_a_place(api_base)
         if guess is None:
             print(
-                "\nCould not work out where you are. Any of these will do:\n"
-                '  --city "Sendai"            look it up by name\n'
+                "\nSOSForge needs to know where you are, and it will not guess:\n"
+                '  --city "Sendai"                               look it up by name\n'
                 "  --lat 38.2682 --lon 140.8694 --country JP     exact coordinates\n"
-                "(your IP address was tried first and did not answer -- the free\n"
-                "service it uses rate-limits, which is normal and not your fault)",
+                "Both stay in the configuration file on this machine. Nothing about\n"
+                "you is sent anywhere -- the feed is public and the comparison is local.",
                 file=sys.stderr,
             )
             return 2
         lat, lon, guessed, guessed_country = guess
         label = label or guessed
         country = country or guessed_country
-        print(f"Approximate position from your IP: {lat:.3f}, {lon:.3f} ({guessed})")
-        print("City-level and occasionally wrong by a country -- pass --lat/--lon to be exact.")
+        print(f"Position: {lat:.4f}, {lon:.4f} ({guessed})")
 
     config = Config(
         lat=lat,
@@ -193,8 +177,42 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def replay(config: Config, events: list[dict]) -> list[dict]:
+    """Every event the agent would have spoken about, in order.
+
+    Each event is judged AT THE MOMENT IT ARRIVED, not now: `received_at` is
+    when this agent would have seen it, so an event the feed backfilled three
+    days late is three days old when it lands -- which is exactly what rule 5
+    refuses, and exactly what this replay must reproduce. Judging them all
+    against the clock of the moment `check` runs would say every one of them
+    is stale and report nothing.
+    """
+    spoken: list[dict] = []
+
+    def said(*_a: object, **_k: object) -> bool:
+        return True
+
+    # The hourly ceiling is a real-time protection; applying it to a replay of
+    # a whole day would silently truncate the very count this command exists
+    # to show.
+    agent = Agent(replace(config, max_per_hour=10**6), notifier=said)
+    for event in events:
+        when = event.get("received_at") or event.get("time")
+        if agent.handle(
+            {
+                "type": "event",
+                "event": event,
+                "primary": True,
+                "breaking": False,
+                "server_time": when,
+            }
+        ):
+            spoken.append(event)
+    return spoken
+
+
 def cmd_check(args: argparse.Namespace) -> int:
-    """Replays the last hour of the real feed and says what it WOULD have said.
+    """Replays the recent real feed and says what it WOULD have said.
 
     The honest way to choose a threshold: not by guessing, but by seeing how
     often this machine would actually have buzzed.
@@ -204,46 +222,37 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"No configuration at {path}. Run: python -m sosforge_agent setup", file=sys.stderr)
         return 2
     config = Config.load(path)
-    api = config.url.replace("wss://", "https://").replace("ws://", "http://").removesuffix("/ws")
-    url = f"{api}/api/events?limit=500&hours={args.hours}"
-    with urllib.request.urlopen(url, timeout=30) as response:
+    api = api_base_of(config.url)
+    url = f"{api}/api/events?limit=2000&hours={args.hours}"
+    with urllib.request.urlopen(url, timeout=60) as response:
         payload = json.load(response)
     events = payload["events"] if isinstance(payload, dict) else payload
 
-    spoken: list[str] = []
-    zoneless: list[str] = []
-    # The hourly ceiling is a real-time protection; applying it to a replay of
-    # a whole day would silently truncate the very count this command exists
-    # to show.
-    from dataclasses import replace
-
-    agent = Agent(replace(config, max_per_hour=10**6), notifier=lambda *a, **k: True)
-    for event in events:
-        if agent.handle({"type": "event", "event": event, "primary": True, "breaking": False}):
-            spoken.append(f"  {event.get('severity', '?'):9s} {str(event.get('place'))[:56]}")
-
-    # And what the coordinate-less alerts WOULD add, so the choice is a number
-    # rather than a guess.
-    if not config.zone_alerts and config.country_code:
-        counter = Agent(
-            replace(config, max_per_hour=10**6, zone_alerts=True),
-            notifier=lambda *a, **k: True,
-        )
-        for event in events:
-            if event.get("lat") is None and counter.handle(
-                {"type": "event", "event": event, "primary": True, "breaking": False}
-            ):
-                zoneless.append(str(event.get("place"))[:60])
-
+    spoken = replay(config, events)
     print(f"Over the last {args.hours} h, {len(events)} events reached the feed.")
     print(f"This machine would have notified you {len(spoken)} time(s):")
-    print("\n".join(spoken) if spoken else "  (nothing -- quiet where you are)")
-    if zoneless:
-        print(f"\nPlus {len(zoneless)} alert(s) published with NO position, currently silent.")
-        print(f"They are located only by country ({config.country_code}), which for a large")
-        print("country means alerts thousands of km away. Enable with zone_alerts: true.")
-        for place in zoneless[:5]:
-            print(f"  {place}")
+    for event in spoken:
+        print(f"  {event.get('severity') or '?'!s:9s} {str(event.get('place'))[:56]}")
+    if not spoken:
+        print("  (nothing -- quiet where you are)")
+
+    # And what the coordinate-less alerts WOULD add, so the choice is a number
+    # rather than a guess. This is the measurement that kept `zone_alerts` off
+    # by default, and it is YOUR number, not the one in the README.
+    if config.country_code:
+        other = replay(replace(config, zone_alerts=not config.zone_alerts), events)
+        placed = {str(e.get("id")) for e in spoken}
+        delta = [e for e in other if str(e.get("id")) not in placed]
+        word = "stop" if config.zone_alerts else "add"
+        print(
+            f"\nTurning zone_alerts {'off' if config.zone_alerts else 'on'} would "
+            f"{word} {len(delta)} alert(s) with no position at all,"
+        )
+        print(f"located only by country ({config.country_code}):")
+        for event in delta[:8]:
+            print(f"  {event.get('severity') or '?'!s:9s} {str(event.get('place'))[:56]}")
+        if not delta:
+            print("  (none over this window)")
     return 0
 
 

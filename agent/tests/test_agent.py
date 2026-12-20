@@ -210,19 +210,39 @@ class TestItSpeaksWhenItMust:
         agent.handle({"type": "event", "event": quake(magnitude=6.9, preliminary=True)})
         assert "preliminary" in spy.calls[0][1]
 
-    def test_a_purged_event_can_ring_again_if_it_returns(self):
-        """A withdrawn alert that is re-issued is news again."""
+    def test_a_purged_event_never_rings_again(self):
+        """Rule 11: a retired id is retired, not forgotten.
+
+        The agent used to drop the id from both of its memories on a purge, so
+        the source re-listing it was a brand-new event. The JMA tsunami list
+        purges and re-adds the same forecast every five minutes (CLAUDE.md):
+        each cycle produced one "Ended" follow-up AND one fresh "take cover"
+        for an advisory that had not changed a thing.
+        """
         spy = Spy()
         agent = Agent(config(), spy)
         agent.handle({"type": "event", "event": quake(severity="severe")})
         agent.handle({"type": "purge", "ids": ["usgs:1"], "reason": "cancelled"})
-        agent.handle({"type": "event", "event": quake(severity="severe")})
-        # the alert, its cancellation (said: tests/test_agent_followup.py),
-        # and the alert again
+        for _ in range(5):
+            agent.handle({"type": "event", "event": quake(severity="severe")})
+            agent.handle({"type": "purge", "ids": ["usgs:1"], "reason": "cancelled"})
+        # the alert, and its cancellation (said: tests/test_agent_followup.py)
         assert [title.split(" -- ")[0] for title, *_ in spy.calls] == [
             "🌍 M5.0 earthquake",
             "Cancelled",
+        ]
+
+    def test_a_retired_id_stays_quiet_even_when_it_escalates(self):
+        """The server withdrew it. A higher severity under the same id is the
+        source re-listing what it already cancelled, not an escalation."""
+        spy = Spy()
+        agent = Agent(config(), spy)
+        agent.handle({"type": "event", "event": quake(severity="severe")})
+        agent.handle({"type": "purge", "ids": ["usgs:1"], "reason": "cancelled"})
+        agent.handle({"type": "event", "event": quake(severity="extreme", magnitude=7.2)})
+        assert [title.split(" -- ")[0] for title, *_ in spy.calls] == [
             "🌍 M5.0 earthquake",
+            "Cancelled",
         ]
 
 
@@ -316,7 +336,44 @@ class TestSetupCanAlwaysFindYou:
     machine: IP geolocation answered 429 (the free service rate-limits, which
     is normal) and setup simply gave up with "pass --lat and --lon". Nobody
     knows their own coordinates.
+
+    That IP lookup is gone (round 3, item 8): it sent the owner's address to
+    ipapi.co, a third party nobody chose, inside a program whose own module
+    docstring promises "no telemetry: the position never leaves the machine".
+    A place name resolved through SOSForge's own geocoder does the same job
+    with the service this agent already talks to.
     """
+
+    def test_setup_never_calls_a_third_party_to_locate_you(self, monkeypatch, tmp_path):
+        """The promise and the code must agree. Any outbound request that is
+        not SOSForge's own geocoder fails this test."""
+        from sosforge_agent import __main__ as cli
+
+        assert not hasattr(cli, "locate"), "the IP lookup is gone, not renamed"
+
+        reached: list[str] = []
+
+        def urlopen(url, *a, **k):
+            reached.append(str(getattr(url, "full_url", url)))
+            raise AssertionError(f"setup reached out to {reached[-1]}")
+
+        monkeypatch.setattr(cli.urllib.request, "urlopen", urlopen)
+        monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
+        args = cli.build_parser().parse_args(
+            [
+                "--config",
+                str(tmp_path / "a.json"),
+                "setup",
+                "--lat",
+                "48.8566",
+                "--lon",
+                "2.3522",
+                "--country",
+                "FR",
+            ]
+        )
+        assert args.func(args) == 0
+        assert reached == []
 
     def test_a_city_name_is_enough(self, monkeypatch, tmp_path):
         from sosforge_agent import __main__ as cli
@@ -350,7 +407,7 @@ class TestSetupCanAlwaysFindYou:
         from sosforge_agent import __main__ as cli
 
         monkeypatch.setattr(cli, "geocode", lambda base, q: [])
-        monkeypatch.setattr(cli, "locate", lambda: (0.0, 0.0, "somewhere", "XX"))
+        monkeypatch.setattr(cli, "ask_for_a_place", lambda base: (0.0, 0.0, "somewhere", "XX"))
         args = cli.build_parser().parse_args(
             ["--config", str(tmp_path / "a.json"), "setup", "--city", "Atlantis"]
         )
@@ -365,7 +422,7 @@ class TestSetupCanAlwaysFindYou:
             raise AssertionError("no lookup should happen when coordinates are given")
 
         monkeypatch.setattr(cli, "geocode", forbidden)
-        monkeypatch.setattr(cli, "locate", forbidden)
+        monkeypatch.setattr(cli, "ask_for_a_place", forbidden)
         config_path = tmp_path / "agent.json"
         args = cli.build_parser().parse_args(
             [
@@ -387,7 +444,6 @@ class TestSetupCanAlwaysFindYou:
     def test_when_everything_fails_it_says_what_to_type(self, monkeypatch, tmp_path, capsys):
         from sosforge_agent import __main__ as cli
 
-        monkeypatch.setattr(cli, "locate", lambda: None)
         monkeypatch.setattr(cli, "ask_for_a_place", lambda base: None)
         args = cli.build_parser().parse_args(["--config", str(tmp_path / "a.json"), "setup"])
 
@@ -395,4 +451,4 @@ class TestSetupCanAlwaysFindYou:
 
         message = capsys.readouterr().err
         assert "--city" in message and "--lat" in message
-        assert "rate-limit" in message, "it must say the failure is not the user's doing"
+        assert "not send" in message or "never leaves" in message or "stay in" in message

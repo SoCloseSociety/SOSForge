@@ -1,0 +1,1365 @@
+{
+  "_about": "The shared alert-rules matrix, in the shape the web lane reads it (frontend/src/__tests__/alertRules.contract.test.ts). Written by lane A from tasks/spec-alert-rules-round3.md while backend/tests/fixtures/alert-rules-matrix.json did not exist; when lane B2 commits that file it is read INSTEAD of this one, and this copy goes.",
+  "version": 1,
+  "place_default": {
+    "radius_km": 300,
+    "country_wide": false
+  },
+  "cases": [
+    {
+      "name": "M6.0 at 400 km: inside its felt radius of 457",
+      "event": {
+        "id": "matrix:0",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "severe",
+        "magnitude": 6.0,
+        "lat": 39.277284,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "M6.0 at 500 km: beyond it",
+      "event": {
+        "id": "matrix:1",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "severe",
+        "magnitude": 6.0,
+        "lat": 40.176605,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "M5.0 at 250 km: the place radius carries it",
+      "event": {
+        "id": "matrix:2",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "moderate",
+        "magnitude": 5.0,
+        "lat": 37.928303,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "M5.0 at 350 km",
+      "event": {
+        "id": "matrix:3",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "moderate",
+        "magnitude": 5.0,
+        "lat": 38.827624,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "M7.8 at 500 km: the one the phone missed",
+      "event": {
+        "id": "matrix:4",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "extreme",
+        "magnitude": 7.8,
+        "lat": 40.176605,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "M7.8 at 1900 km, still inside the 2000 km cap",
+      "event": {
+        "id": "matrix:5",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "extreme",
+        "magnitude": 7.8,
+        "lat": 52.767099,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "M8.6 at 2100 km: past the cap",
+      "event": {
+        "id": "matrix:6",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "extreme",
+        "magnitude": 8.6,
+        "lat": 54.565741,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a deep M6.0 at 600 km is felt wider (x1.4)",
+      "event": {
+        "id": "matrix:7",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "severe",
+        "magnitude": 6.0,
+        "depth_km": 600.0,
+        "lat": 41.075926,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "the same deep M6.0 at 700 km",
+      "event": {
+        "id": "matrix:8",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "severe",
+        "magnitude": 6.0,
+        "depth_km": 600.0,
+        "lat": 41.975247,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a shallow M6.0 at 600 km",
+      "event": {
+        "id": "matrix:9",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "severe",
+        "magnitude": 6.0,
+        "depth_km": 10.0,
+        "lat": 41.075926,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a quake with no magnitude falls back on the place radius",
+      "event": {
+        "id": "matrix:10",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "moderate",
+        "lat": 37.478642,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "...and no further",
+      "event": {
+        "id": "matrix:11",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "moderate",
+        "lat": 39.277284,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "M4.5 at 250 km: 109 km of its own, 300 asked for",
+      "event": {
+        "id": "matrix:12",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "moderate",
+        "magnitude": 4.5,
+        "lat": 37.928303,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "M4.5 at 250 km for someone who asked for 100",
+      "event": {
+        "id": "matrix:13",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "moderate",
+        "magnitude": 4.5,
+        "lat": 37.928303,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77,
+        "radius_km": 100
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a tsunami 900 km away",
+      "event": {
+        "id": "matrix:14",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "tsunami",
+        "severity": "severe",
+        "lat": 43.773889,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a tsunami 1100 km away",
+      "event": {
+        "id": "matrix:15",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "tsunami",
+        "severity": "severe",
+        "lat": 45.572531,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a quake carrying the tsunami flag reaches 1000 km",
+      "event": {
+        "id": "matrix:16",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "extreme",
+        "magnitude": 5.5,
+        "tsunami": true,
+        "lat": 43.773889,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a volcano 280 km away",
+      "event": {
+        "id": "matrix:17",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "volcano",
+        "severity": "severe",
+        "lat": 38.198099,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a volcano 350 km away",
+      "event": {
+        "id": "matrix:18",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "volcano",
+        "severity": "severe",
+        "lat": 38.827624,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a cyclone 450 km away",
+      "event": {
+        "id": "matrix:19",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "cyclone",
+        "severity": "severe",
+        "lat": 39.726945,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a cyclone 550 km away",
+      "event": {
+        "id": "matrix:20",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "cyclone",
+        "severity": "severe",
+        "lat": 40.626266,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a cyclone 450 km away, for a 50 km place: the hazard wins",
+      "event": {
+        "id": "matrix:21",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "cyclone",
+        "severity": "severe",
+        "lat": 39.726945,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77,
+        "radius_km": 50
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a flood 250 km away",
+      "event": {
+        "id": "matrix:22",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe",
+        "lat": 37.928303,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a flood 350 km away",
+      "event": {
+        "id": "matrix:23",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe",
+        "lat": 38.827624,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a landslide in the next prefecture",
+      "event": {
+        "id": "matrix:24",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "landslide",
+        "severity": "moderate",
+        "lat": 35.859864,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a landslide 350 km away",
+      "event": {
+        "id": "matrix:25",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "landslide",
+        "severity": "moderate",
+        "lat": 38.827624,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "an avalanche bulletin 250 km away: the place radius is a floor",
+      "event": {
+        "id": "matrix:26",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "avalanche",
+        "severity": "moderate",
+        "lat": 37.928303,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ],
+      "why": "corrected 2026-12-20: amendment 1 gives the two genuinely local hazards a ceiling, so an avalanche 250 km away is silent whatever radius the owner set. Being in the next valley is being somewhere else."
+    },
+    {
+      "name": "the same bulletin for a 50 km place: 30 km of reach",
+      "event": {
+        "id": "matrix:27",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "avalanche",
+        "severity": "moderate",
+        "lat": 37.928303,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77,
+        "radius_km": 50
+      },
+      "alarm": false,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a kind no surface knows yet, 100 km away",
+      "event": {
+        "id": "matrix:28",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "space_debris",
+        "severity": "severe",
+        "lat": 36.579321,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "reach"
+      ]
+    },
+    {
+      "name": "a warning drawn over this place, centred far away",
+      "event": {
+        "id": "matrix:29",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe",
+        "lat": 44.0,
+        "lon": 139.77,
+        "bbox": [
+          138.0,
+          34.5,
+          141.0,
+          36.5
+        ]
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "area"
+      ]
+    },
+    {
+      "name": "a warned area 250 km away",
+      "event": {
+        "id": "matrix:30",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe",
+        "bbox": [
+          139.0,
+          37.83837,
+          140.5,
+          38.018235
+        ]
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "area"
+      ]
+    },
+    {
+      "name": "a warned area 400 km away",
+      "event": {
+        "id": "matrix:31",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe",
+        "bbox": [
+          139.0,
+          39.187352,
+          140.5,
+          39.367216
+        ]
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "area"
+      ]
+    },
+    {
+      "name": "an area that wraps the antimeridian, far from here",
+      "event": {
+        "id": "matrix:32",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "storm",
+        "severity": "severe",
+        "bbox": [
+          177.0,
+          -21.0,
+          -175.0,
+          -15.0
+        ]
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "area"
+      ]
+    },
+    {
+      "name": "a moderate drought 200 km away",
+      "event": {
+        "id": "matrix:33",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "drought",
+        "severity": "moderate",
+        "lat": 37.478642,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "an extreme drought 200 km away",
+      "event": {
+        "id": "matrix:34",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "drought",
+        "severity": "extreme",
+        "lat": 37.478642,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a severe heat warning overhead",
+      "event": {
+        "id": "matrix:35",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "heat",
+        "severity": "severe",
+        "lat": 35.688993,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "an extreme heat warning overhead",
+      "event": {
+        "id": "matrix:36",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "heat",
+        "severity": "extreme",
+        "lat": 35.688993,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a severe cold warning overhead",
+      "event": {
+        "id": "matrix:37",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "cold",
+        "severity": "severe",
+        "lat": 35.688993,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "an extreme air-quality warning overhead",
+      "event": {
+        "id": "matrix:38",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "air_quality",
+        "severity": "extreme",
+        "lat": 35.688993,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a severe geomagnetic storm",
+      "event": {
+        "id": "matrix:39",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "space_weather",
+        "severity": "severe",
+        "lat": 35.688993,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a moderate volcano bulletin next door",
+      "event": {
+        "id": "matrix:40",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "volcano",
+        "severity": "moderate",
+        "lat": 35.859864,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a moderate storm warning next door",
+      "event": {
+        "id": "matrix:41",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "storm",
+        "severity": "moderate",
+        "lat": 35.859864,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a severe storm warning next door",
+      "event": {
+        "id": "matrix:42",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "storm",
+        "severity": "severe",
+        "lat": 35.859864,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a moderate wildfire next door",
+      "event": {
+        "id": "matrix:43",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "wildfire",
+        "severity": "moderate",
+        "lat": 35.859864,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a minor earthquake underfoot",
+      "event": {
+        "id": "matrix:44",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "minor",
+        "magnitude": 3.0,
+        "lat": 35.688993,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a moderate earthquake underfoot",
+      "event": {
+        "id": "matrix:45",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "moderate",
+        "magnitude": 5.0,
+        "lat": 35.688993,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a moderate tsunami advisory",
+      "event": {
+        "id": "matrix:46",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "tsunami",
+        "severity": "moderate",
+        "lat": 36.579321,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a moderate avalanche bulletin next door",
+      "event": {
+        "id": "matrix:47",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "avalanche",
+        "severity": "moderate",
+        "lat": 35.859864,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "something uncategorised and moderate",
+      "event": {
+        "id": "matrix:48",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "other",
+        "severity": "moderate",
+        "lat": 35.859864,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "something uncategorised and severe",
+      "event": {
+        "id": "matrix:49",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "other",
+        "severity": "severe",
+        "lat": 35.859864,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "rules": [
+        "floor"
+      ]
+    },
+    {
+      "name": "a severe national flood warning, country matched",
+      "event": {
+        "id": "matrix:50",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe",
+        "country_code": "JP"
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77,
+        "countries": [
+          "JP"
+        ],
+        "country_wide": true
+      },
+      "alarm": true,
+      "rules": [
+        "country"
+      ]
+    },
+    {
+      "name": "the same warning for another country",
+      "event": {
+        "id": "matrix:51",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe",
+        "country_code": "US"
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77,
+        "countries": [
+          "JP"
+        ],
+        "country_wide": true
+      },
+      "alarm": false,
+      "rules": [
+        "country"
+      ]
+    },
+    {
+      "name": "a moderate positionless warning never counts",
+      "event": {
+        "id": "matrix:52",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "moderate",
+        "country_code": "JP"
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77,
+        "countries": [
+          "JP"
+        ],
+        "country_wide": true
+      },
+      "alarm": false,
+      "rules": [
+        "country"
+      ]
+    },
+    {
+      "name": "an extreme positionless warning, country_wide off",
+      "event": {
+        "id": "matrix:53",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "extreme",
+        "country_code": "JP"
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77,
+        "countries": [
+          "JP"
+        ],
+        "country_wide": false
+      },
+      "alarm": false,
+      "rules": [
+        "country"
+      ]
+    },
+    {
+      "name": "a positionless warning with no country at all",
+      "event": {
+        "id": "matrix:54",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe"
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77,
+        "countries": [
+          "JP"
+        ],
+        "country_wide": true
+      },
+      "alarm": false,
+      "rules": [
+        "country"
+      ]
+    },
+    {
+      "name": "a severe quake 50 km away, five minutes old",
+      "event": {
+        "id": "matrix:55",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "severe",
+        "magnitude": 6.0,
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "recency"
+      ]
+    },
+    {
+      "name": "the same quake three hours old",
+      "event": {
+        "id": "matrix:56",
+        "time": "2026-12-20T09:00:00+00:00",
+        "kind": "earthquake",
+        "severity": "severe",
+        "magnitude": 6.0,
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "recency"
+      ]
+    },
+    {
+      "name": "three hours old, but still running",
+      "event": {
+        "id": "matrix:57",
+        "time": "2026-12-20T09:00:00+00:00",
+        "kind": "cyclone",
+        "severity": "severe",
+        "ongoing": true,
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "recency"
+      ]
+    },
+    {
+      "name": "a warning published for tonight",
+      "event": {
+        "id": "matrix:58",
+        "time": "2026-12-20T18:00:00+00:00",
+        "kind": "storm",
+        "severity": "severe",
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "recency"
+      ]
+    },
+    {
+      "name": "a severe flood warning still in force",
+      "event": {
+        "id": "matrix:59",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe",
+        "expires": "2026-12-20T18:00:00+00:00",
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": true,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "refuse"
+      ]
+    },
+    {
+      "name": "the same warning past its expiry",
+      "event": {
+        "id": "matrix:60",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe",
+        "expires": "2026-12-20T09:00:00+00:00",
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "refuse"
+      ]
+    },
+    {
+      "name": "the issuer lifted it",
+      "event": {
+        "id": "matrix:61",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe",
+        "response_type": "AllClear",
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "refuse"
+      ]
+    },
+    {
+      "name": "a CAP exercise",
+      "event": {
+        "id": "matrix:62",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "flood",
+        "severity": "severe",
+        "status": "Exercise",
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "refuse"
+      ]
+    },
+    {
+      "name": "a drill, by source",
+      "event": {
+        "id": "matrix:63",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "extreme",
+        "magnitude": 7.9,
+        "source": "drill",
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "refuse"
+      ]
+    },
+    {
+      "name": "a drill, by title",
+      "event": {
+        "id": "matrix:64",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "extreme",
+        "magnitude": 7.9,
+        "title": "[DRILL] M7.9 Tokyo Bay",
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "refuse"
+      ]
+    },
+    {
+      "name": "a JMA training EEW",
+      "event": {
+        "id": "matrix:65",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "extreme",
+        "magnitude": 7.9,
+        "is_training": true,
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "refuse"
+      ]
+    },
+    {
+      "name": "a cancelled JMA EEW",
+      "event": {
+        "id": "matrix:66",
+        "time": "2026-12-20T11:55:00+00:00",
+        "kind": "earthquake",
+        "severity": "extreme",
+        "magnitude": 7.9,
+        "is_cancel": true,
+        "lat": 36.129661,
+        "lon": 139.77
+      },
+      "place": {
+        "lat": 35.68,
+        "lon": 139.77
+      },
+      "alarm": false,
+      "now": "2026-12-20T12:00:00+00:00",
+      "rules": [
+        "refuse"
+      ]
+    }
+  ]
+}

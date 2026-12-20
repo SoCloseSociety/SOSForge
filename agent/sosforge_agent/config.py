@@ -45,7 +45,22 @@ class Config:
     # So it is a choice, defaulted to silence, and `check` prints what turning
     # it on would cost YOU before you decide. The real remedy is upstream:
     # giving those alerts a position, the way NWS zones now are.
+    #
+    # Round 3 (2026-12-20) re-ran that measurement on 72 h of the real feed,
+    # because the spec wanted this ON by default across all four surfaces: the
+    # per-kind floor of rule 3 does NOT close it. See README, "what wakes you".
+    # This is rule 4's `country_wide`, under the name the config file has
+    # always used -- renaming it would silently discard the choice of every
+    # reader who already set it (`Config.load` drops keys it does not know).
     zone_alerts: bool = False
+    # Rule 6: a drill must never be announced as an emergency. `tools/drill.py`
+    # serves its fire drills on loopback ONLY, by construction, and marks
+    # every event (`source: "drill"`, an id starting `drill:`, `[DRILL]` in
+    # the title). So None -- the default -- means "accept drill-marked events
+    # from a loopback feed, refuse them from anywhere else", which keeps the
+    # drill harness working and keeps a mislabelled production event quiet.
+    # True or False overrides that rule.
+    accept_drills: bool | None = None
 
     @classmethod
     def load(cls, path: Path = DEFAULT_PATH) -> Config:

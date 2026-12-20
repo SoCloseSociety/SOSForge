@@ -1,4 +1,4 @@
-"""Does this event concern the person sitting at this machine?
+"""Does this event concern the person sitting at this machine, right now?
 
 The whole value of a local agent is that it can be quiet. A tracker that
 notifies on everything is a tracker whose notifications get turned off, and
@@ -6,14 +6,50 @@ then it is worth less than nothing -- it is a false sense of coverage.
 
 So the rule here is deliberately asymmetric: err toward silence for small
 things, and toward speaking for the few that could actually hurt someone.
+
+The verdict is in three parts, and they are separate because the callers need
+them separately (a revision of something already announced is judged on where
+it is and how bad it is, NOT on whether it is still news):
+
+* `refusal` -- rule 6: what never alarms, on any surface.
+* `is_news` -- rule 5: a backfilled three-day-old alert is not an emergency.
+* `concerns` -- rules 1 to 4: reach, areas, the per-kind floor, and the
+  country rule for an alert that carries no position at all.
+
+`should_notify` is all three, in that order.
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import datetime
 
-EARTH_RADIUS_KM = 6371.0
+from .alert_rules import (
+    ALL_CLEAR,
+    CAP_REFUSED_STATUS,
+    COUNTRY_WIDE_MIN_RANK,
+    DEFAULT_HAZARD_REACH_KM,
+    DEFAULT_MIN_SEVERITY,
+    DRILL_SOURCE,
+    DRILL_TITLE_PREFIX,
+    FELT_BASE_KM,
+    FELT_CAP_KM,
+    FELT_DEEP_FACTOR,
+    FELT_DEEP_KM,
+    FELT_GROWTH,
+    FELT_PIVOT_MAGNITUDE,
+    HAZARD_REACH_KM,
+    MIN_SEVERITY,
+    REACH_CEILING_KM,
+    NEWS_MAX_AGE_S,
+    SEVERITY_RANK,
+    TSUNAMI_REACH_KM,
+)
+
+# The table's own radius (`alert_rules.json`, `area.earth_radius_km`), so
+# that a distance computed here is the distance the server computes.
+EARTH_RADIUS_KM = 6371.0088
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -68,6 +104,17 @@ def _box(value: object) -> tuple[float, float, float, float] | None:
     return west, south, east, north
 
 
+def epoch(value: object) -> float | None:
+    """An ISO timestamp as a POSIX second, or None when it cannot be read.
+    Python 3.11+ (the agent's floor) reads the trailing `Z` itself."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    try:
+        return datetime.fromisoformat(str(value)).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
 def felt_radius_km(magnitude: float | None, depth_km: float | None = None) -> float:
     """How far away this quake is plausibly worth telling someone about.
 
@@ -79,15 +126,72 @@ def felt_radius_km(magnitude: float | None, depth_km: float | None = None) -> fl
     Depth matters too, in the opposite way people expect: a deep quake is felt
     over a WIDER area and less strongly. We widen the radius for depth, and
     the severity ladder upstream is what keeps a deep event from screaming.
+
+    This is the curve the round-3 spec adopted for all four surfaces. With no
+    magnitude it reaches 0 -- which is NOT silence: the owner's own radius is
+    the floor (rule 1), and it is wider than the 120 km this used to invent.
     """
     if magnitude is None:
-        return 120.0
+        return 0.0
     # anchored on rough felt-report distances: M3 ~ 30 km, M5 ~ 200 km,
-    # M6 ~ 400 km, M7 ~ 800 km, M8 ~ 1500 km
-    radius = 10.0 * (2.6 ** max(magnitude - 2.0, 0.0))
-    if depth_km is not None and depth_km > 70:
-        radius *= 1.4
-    return min(radius, 2000.0)
+    # M6 ~ 400 km, M7 ~ 1200 km, M8 ~ 2000 km
+    radius = FELT_BASE_KM * (FELT_GROWTH ** max(magnitude - FELT_PIVOT_MAGNITUDE, 0.0))
+    if depth_km is not None and depth_km > FELT_DEEP_KM:
+        radius *= FELT_DEEP_FACTOR
+    return min(radius, FELT_CAP_KM)
+
+
+def hazard_reach_km(event: dict) -> float:
+    """Rule 1: how far THIS hazard reaches, before the owner's own radius."""
+    kind = str(event.get("kind") or "other")
+    if kind == "earthquake":
+        reach = felt_radius_km(event.get("magnitude"), event.get("depth_km"))
+    else:
+        row = HAZARD_REACH_KM.get(kind, DEFAULT_HAZARD_REACH_KM)
+        reach = DEFAULT_HAZARD_REACH_KM if row is None else row
+    # The tsunami figure is a FLOOR applied on top, never a row that replaces
+    # the kind's. Returned first, it NARROWED an M7.8 carrying a tsunami flag
+    # from its 2000 km felt radius to 1000 -- a reach that shrinks when the
+    # hazard gets worse. The ground does not stop shaking because a wave is
+    # coming too.
+    if event.get("tsunami") or kind == "tsunami":
+        reach = max(reach, TSUNAMI_REACH_KM)
+    return reach
+
+
+def reach_ceiling_km(event: dict) -> float:
+    """Rule 1's other bound: how far this hazard reaches AT MOST.
+
+    The owner's radius is a statement of interest and an interest cannot
+    extend a fact. Without a ceiling, `max(place_radius, hazard_reach)` means
+    a reader on the 300 km default can never be given the avalanche row's
+    30 km, so an avalanche bulletin in the next country rings at 03:00. Being
+    in the next valley is being somewhere else.
+
+    Only the genuinely local hazards have one. Everything else is unbounded on
+    purpose: inventing a ceiling for flood or heat would SHRINK what a reader
+    explicitly asked for.
+
+    A tsunami flag lifts it, exactly as it lifts the floor: a submarine
+    landslide that generates a wave is the case where clipping a landslide
+    back to 60 km is wrong, and amendment 3 applies to both bounds or neither.
+    """
+    if event.get("tsunami"):
+        return math.inf
+    kind = str(event.get("kind") or "other")
+    ceiling = REACH_CEILING_KM.get(kind)
+    return math.inf if ceiling is None else float(ceiling)
+
+
+def min_severity_for(kind: str, floor: str = "info") -> str:
+    """Rule 3: the kind's own floor, raised to the owner's if they set one
+    higher. Their setting can only ever make this agent quieter."""
+    table = MIN_SEVERITY.get(kind, DEFAULT_MIN_SEVERITY)
+    return table if SEVERITY_RANK.get(table, 3) >= SEVERITY_RANK.get(floor, 0) else floor
+
+
+def severity_rank(event: dict) -> int:
+    return SEVERITY_RANK.get(str(event.get("severity") or "info"), 0)
 
 
 @dataclass(frozen=True)
@@ -99,29 +203,86 @@ class Decision:
     area: bool = False
 
 
-# Hazards that are dangerous where they ARE, and where they are heading.
-# A cyclone 400 km away tomorrow is your problem tonight.
-WIDE_HAZARDS = {"cyclone", "tsunami"}
-LOCAL_HAZARDS = {"flood", "wildfire", "storm", "heat", "volcano", "drought"}
-SEVERITY_RANK = {"info": 0, "minor": 1, "moderate": 2, "severe": 3, "extreme": 4}
+def refusal(event: dict, now: float | None = None, *, accept_drills: bool = False) -> str | None:
+    """Rule 6: what never alarms, whatever the distance or the severity.
+
+    Returns a short word for the follow-up ("Ended", "Lifted") or None. These
+    are cheap and they are defence in depth: a drill is kept out of production
+    by topology (the drill server is loopback-only), and the one thing that
+    protection cannot survive is a mistake in the topology.
+    """
+    expires = epoch(event.get("expires"))
+    if expires is not None and now is not None and expires <= now:
+        return "Ended"
+    if str(event.get("response_type") or "").strip().casefold() == ALL_CLEAR:
+        return "Lifted"
+    if str(event.get("status") or "").strip().casefold() in CAP_REFUSED_STATUS:
+        return "Test"
+    if event.get("is_training") or event.get("is_cancel"):
+        return "Cancelled"
+    if not accept_drills and _is_drill(event):
+        return "Drill"
+    return None
 
 
-def should_notify(
+def _is_drill(event: dict) -> bool:
+    if str(event.get("source") or "").casefold() == DRILL_SOURCE:
+        return True
+    if str(event.get("id") or "").casefold().startswith(f"{DRILL_SOURCE}:"):
+        return True
+    return str(event.get("title") or "").lstrip().startswith(DRILL_TITLE_PREFIX)
+
+
+def is_news(
+    event: dict,
+    now: float | None = None,
+    *,
+    breaking: bool = False,
+    escalated: bool = False,
+) -> bool:
+    """Rule 5: an event the server itself does not call breaking, that is not
+    running and is not fresh, is not an emergency.
+
+    The server deliberately marks a backfilled event NOT breaking
+    (`pipeline.py`, a 900 s window) precisely so that clients stay quiet: the
+    first cycle after a source outage, a newly enabled source or anything the
+    3-day horizon carries in arrives as `action: "new"` -- a hundred alerts
+    several days old. This agent used to buzz for every one of them.
+
+    `now` is the SERVER's clock (see `Agent.server_now`), never this machine's.
+    An event we cannot date is news: a missing time is a bug in whatever
+    produced it, not evidence that the event is old, and the failure mode this
+    agent must not have is silence.
+    """
+    if event.get("ongoing") or breaking or escalated:
+        return True
+    age = age_seconds(event, now)
+    return age is None or age <= NEWS_MAX_AGE_S
+
+
+def age_seconds(event: dict, now: float | None) -> float | None:
+    """Age on the server's clock, clamped to 0 for an event dated in the
+    future -- a warning published before its onset, which is the whole point
+    of a warning."""
+    then = epoch(event.get("time"))
+    if then is None or now is None:
+        return None
+    return max(0.0, now - then)
+
+
+def concerns(
     event: dict,
     home_lat: float,
     home_lon: float,
     *,
-    min_severity: str = "moderate",
+    min_severity: str = "info",
     max_distance_km: float = 300.0,
     home_country: str | None = None,
 ) -> Decision:
-    """One event, one verdict, with the reason attached.
-
-    The reason is not decoration: when this thing wakes someone at 3 a.m. they
-    are owed an explanation, and when it stays silent about something they
-    later hear about, we need to be able to say why.
-    """
-    severity = str(event.get("severity") or "info")
+    """Rules 1 to 4: does this place care about this event, wherever it is in
+    time? The reason is not decoration: when this thing wakes someone at 3
+    a.m. they are owed an explanation, and when it stays silent about
+    something they later hear about, we need to be able to say why."""
     kind = str(event.get("kind") or "other")
     lat, lon = event.get("lat"), event.get("lon")
     # The drawn extent, when the source published one (NWS polygons, CAP
@@ -130,13 +291,15 @@ def should_notify(
     # from it, while the zoned app (same 300 km) got it (lane N's drill).
     box = _box(event.get("bbox"))
 
-    if SEVERITY_RANK.get(severity, 0) < SEVERITY_RANK.get(min_severity, 2):
-        return Decision(False, None, f"below the {min_severity} threshold")
+    # rule 3: the kind's own floor, never below the owner's choice
+    floor = min_severity_for(kind, min_severity)
+    if severity_rank(event) < SEVERITY_RANK.get(floor, 3):
+        return Decision(False, None, f"below the {floor} threshold for a {kind.replace('_', ' ')}")
 
     if (lat is None or lon is None) and box is None:
-        # A warning with no coordinates -- a US county zone, a national
-        # bulletin, most of the WMO aggregate. It cannot be placed, so
-        # distance cannot decide.
+        # rule 4. A warning with no coordinates -- a national bulletin, most
+        # of the WMO aggregate. It cannot be placed, so distance cannot
+        # decide.
         #
         # The first version of this rule said "notify if extreme". Replaying a
         # real day of the feed from Tokyo, that rang for Saskatoon, Chesapeake
@@ -147,7 +310,7 @@ def should_notify(
             return Decision(False, None, "no position and no home country to compare it to")
         if str(event.get("country_code") or "").upper() != home_country.upper():
             return Decision(False, None, f"no position, and it is not in {home_country}")
-        if SEVERITY_RANK.get(severity, 0) >= SEVERITY_RANK["severe"]:
+        if severity_rank(event) >= COUNTRY_WIDE_MIN_RANK:
             return Decision(True, None, f"severe alert in {home_country}, no position given")
         return Decision(False, None, "no position, not severe enough")
 
@@ -156,14 +319,9 @@ def should_notify(
     else:
         distance = haversine_km(home_lat, home_lon, float(lat), float(lon))
 
-    if kind == "earthquake":
-        limit = felt_radius_km(event.get("magnitude"), event.get("depth_km"))
-    elif kind in WIDE_HAZARDS:
-        limit = max(max_distance_km, 600.0)
-    elif kind in LOCAL_HAZARDS:
-        limit = max_distance_km
-    else:
-        limit = max_distance_km
+    # rule 1: the owner's radius is a FLOOR. A hazard that reaches further
+    # than they asked for still concerns them.
+    limit = min(max(max_distance_km, hazard_reach_km(event)), reach_ceiling_km(event))
 
     what = "its area is " if box is not None else ""
     if distance <= limit:
@@ -172,4 +330,41 @@ def should_notify(
         )
     return Decision(
         False, distance, f"{what}{distance:.0f} km away, beyond {limit:.0f} km", box is not None
+    )
+
+
+def should_notify(
+    event: dict,
+    home_lat: float,
+    home_lon: float,
+    *,
+    min_severity: str = "info",
+    max_distance_km: float = 300.0,
+    home_country: str | None = None,
+    now: float | None = None,
+    breaking: bool = False,
+    escalated: bool = False,
+    accept_drills: bool = False,
+) -> Decision:
+    """One event, one verdict, with the reason attached: rules 6, 5, then 1-4.
+
+    `now` is the server's clock as a POSIX second. Without it the recency rule
+    cannot be applied and every event is treated as news -- which is what this
+    agent did for its whole life, and the reason a three-day-old backfilled
+    cyclone announced itself as an emergency up to twelve times an hour.
+    """
+    refused = refusal(event, now, accept_drills=accept_drills)
+    if refused is not None:
+        return Decision(False, None, f"refused: {refused.lower()}")
+    if not is_news(event, now, breaking=breaking, escalated=escalated):
+        age = age_seconds(event, now)
+        hours = (age or 0.0) / 3600.0
+        return Decision(False, None, f"not news: {hours:.1f} h old, not running, not breaking")
+    return concerns(
+        event,
+        home_lat,
+        home_lon,
+        min_severity=min_severity,
+        max_distance_km=max_distance_km,
+        home_country=home_country,
     )
