@@ -61,7 +61,7 @@ from app.sources.geonet_volcano import GeonetVolcanoSource
 from app.sources.hazards import AshSource, EonetSource, NhcSource
 from app.sources.igp import IgpSource
 from app.sources.jma_tsunami import JmaTsunamiSource
-from app.sources.licences import licence_payload
+from app.sources.licences import LICENCES, licence_payload
 from app.sources.nws import NwsSource
 from app.sources.phivolcs import PhivolcsSource
 from app.sources.regional import (
@@ -1024,6 +1024,41 @@ async def api_alert_rules(request: Request) -> Response:
     if _matches_if_none_match(request.headers.get("if-none-match"), ALERT_RULES_ETAG):
         return Response(status_code=304, headers=headers)
     return Response(content=ALERT_RULES_BODY, media_type="application/json", headers=headers)
+
+
+# The licence table is static too, and it is NOT in the per-second tick on
+# purpose: ~400 bytes a source times 34 sources is 13 KB/s per connected
+# client, on a feed whose whole promise is that it keeps up. A credit does not
+# change between two ticks, so it is fetched once and revalidated with an ETag
+# like the alert rules.
+LICENCES_BODY = json.dumps(
+    {"version": 1, "licences": {name: licence_payload(name) for name in sorted(LICENCES)}},
+    ensure_ascii=False,
+    sort_keys=True,
+)
+LICENCES_ETAG = f'"{hashlib.sha1(LICENCES_BODY.encode()).hexdigest()[:20]}"'
+
+
+@app.get("/api/licences", response_model=None)
+async def api_licences(request: Request) -> Response:
+    """What each source lets us do, and the credit it asks for in return.
+
+    `/api/sources` carries the same object per source, for an operator reading
+    one row. This route is for a CLIENT, which needs all 34 once and must not
+    pay for them on every tick.
+
+    The content is a transcription of `tasks/spec-licences-sources.md`, which
+    quotes each agency verbatim with the date it was read. It moves when a
+    licence is re-read, which is rarely, so it caches for an hour and
+    revalidates to a 304.
+    """
+    headers = {
+        "ETag": LICENCES_ETAG,
+        "Cache-Control": "public, max-age=3600, must-revalidate",
+    }
+    if _matches_if_none_match(request.headers.get("if-none-match"), LICENCES_ETAG):
+        return Response(status_code=304, headers=headers)
+    return Response(content=LICENCES_BODY, media_type="application/json", headers=headers)
 
 
 @app.get("/api/v1/internal/stats", response_model=None)

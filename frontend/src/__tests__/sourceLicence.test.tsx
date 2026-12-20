@@ -12,9 +12,10 @@
  * sell this", which is the operator's question, not the reader's), and that a
  * server too old to send the field degrades instead of blanking the panel.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SourcesBar } from '../components/SourcesBar'
+import { resetLicences } from '../licences'
 import { useStore } from '../store'
 import type { SourceHealth, SourceLicence } from '../types'
 
@@ -54,6 +55,8 @@ const detail = () => document.querySelector('.source-detail')?.textContent ?? ''
 describe('the credit an agency asks for is on screen', () => {
   beforeEach(() => {
     useStore.setState({ received: false, connected: false, sources: [] })
+    resetLicences()
+    vi.unstubAllGlobals()
   })
 
   it('names the licence and links its terms', () => {
@@ -112,5 +115,66 @@ describe('the credit an agency asks for is on screen', () => {
     // otherwise render exactly like one that needs no attribution.
     openDetail(source({ licence: null }))
     expect(document.querySelector('.source-licence')).toBeNull()
+  })
+})
+
+describe('the table is fetched once, because the tick must not carry it', () => {
+  /**
+   * The footer's rows come from the websocket tick, which happens every
+   * second. ~400 bytes a source times 34 sources is 13 KB/s per connected
+   * client on a feed whose whole promise is keeping up, so the credits are
+   * fetched once from `/api/licences` instead. This is the half the first
+   * deploy got wrong: `/api/sources` carried the licence, the tick did not,
+   * and the panel showed nothing on the live site while every test passed.
+   */
+  beforeEach(() => {
+    useStore.setState({ received: false, connected: false, sources: [] })
+    resetLicences()
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('a source with no licence on its row still gets its credit', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ version: 1, licences: { geofon: licence() } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    openDetail(source({ licence: undefined }))
+    await waitFor(() =>
+      expect(document.querySelector('.source-credit')?.textContent).toContain(
+        'GFZ Helmholtz Centre for Geosciences',
+      ),
+    )
+    expect(fetchMock).toHaveBeenCalledWith('/api/licences')
+  })
+
+  it('a dead table costs the credit, never the panel', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('offline')
+      }),
+    )
+    openDetail(source({ licence: undefined }))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(document.querySelector('.source-detail')).not.toBeNull()
+    expect(document.querySelector('.source-licence')).toBeNull()
+  })
+
+  it('a row that already carries one is believed over the table', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ version: 1, licences: { geofon: licence({ licence: 'FROM THE TABLE' }) } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    )
+    openDetail(source({ licence: licence({ licence: 'FROM THE ROW' }) }))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(document.querySelector('.source-licence')?.textContent).toContain('FROM THE ROW')
   })
 })

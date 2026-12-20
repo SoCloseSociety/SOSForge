@@ -151,3 +151,43 @@ class TestWhatTheApiServes:
         withdraws events the agency still lists. There is no source we pass
         through untouched, so a False here would be a claim we cannot make."""
         assert all(lic.modified for lic in LICENCES.values())
+
+
+class TestTheRouteAClientReads:
+    """`/api/licences` exists because the footer's rows come from the
+    websocket tick, and a tick happens every second: ~400 bytes a source times
+    34 sources is 13 KB/s per connected client on a feed whose whole promise is
+    keeping up. The first deploy of this lane put the licence only on
+    `/api/sources`, the panel showed nothing on the live site, and every test
+    passed -- they all injected the field by hand."""
+
+    def _client(self):
+        from starlette.testclient import TestClient
+
+        from app.main import app
+
+        # deliberately NOT `with`: entering the lifespan starts the sources.
+        return TestClient(app)
+
+    def test_it_serves_every_source(self):
+        body = self._client().get("/api/licences").json()
+        assert body["version"] == 1
+        assert set(body["licences"]) == set(LICENCES)
+        assert body["licences"]["geofon"]["credit"]
+
+    def test_it_is_cacheable_and_revalidates_to_304(self):
+        client = self._client()
+        first = client.get("/api/licences")
+        assert first.status_code == 200
+        etag = first.headers["etag"]
+        assert "max-age" in first.headers["cache-control"]
+        again = client.get("/api/licences", headers={"If-None-Match": etag})
+        assert again.status_code == 304
+
+    def test_the_tick_still_carries_no_licence(self):
+        """The reason this route exists. If a licence ever appears in the
+        health snapshot, every connected client starts paying for it once a
+        second."""
+        from app.sources.base import SourceHealth
+
+        assert "licence" not in SourceHealth("emsc").snapshot()

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useLicences } from '../licences'
 import { useStore } from '../store'
 import { SOURCE_LABEL, formatAge } from '../format'
 import { degradedFeeds, failedFeeds, sourceLabel } from '../sourceHealth'
@@ -285,6 +286,11 @@ function SourceDetail({ source, now, onClose }: { source: SourceHealth; now: num
   const linkUp = useStore((s) => s.connected)
   const state: ShownState = linkUp ? stateOf(source) : 'stale'
   const failed = failedFeeds(source)
+  // The rows in the footer come from the websocket tick, which deliberately
+  // carries no licence (see licences.ts). `/api/sources` does carry one, so a
+  // caller that got its rows from there is believed first.
+  const licences = useLicences()
+  const licence = source.licence ?? licences[source.name] ?? null
   const age = (iso: string | null | undefined) =>
     iso ? formatAge(t, (now - Date.parse(iso)) / 1000) : t('footer.never')
   return (
@@ -356,22 +362,22 @@ function SourceDetail({ source, now, onClose }: { source: SourceHealth; now: num
             each had theirs, the live feed had none. `commercial` and `note`
             are deliberately NOT rendered: they are the operator's answer to
             "may we sell this", not the reader's. */}
-        {source.licence ? (
+        {licence ? (
           <>
             <dt>{t('footer.licence.label')}</dt>
             <dd className="source-licence">
-              {source.licence.licence}{' '}
-              <a href={source.licence.terms_url} target="_blank" rel="noreferrer noopener">
+              {licence.licence}{' '}
+              <a href={licence.terms_url} target="_blank" rel="noreferrer noopener">
                 {t('footer.licence.terms')}
               </a>
             </dd>
-            {source.licence.credit ? (
+            {licence.credit ? (
               <>
                 <dt>{t('footer.credit.label')}</dt>
-                <dd className="source-credit">{source.licence.credit}</dd>
+                <dd className="source-credit">{licence.credit}</dd>
               </>
             ) : null}
-            {source.licence.modified ? (
+            {licence.modified ? (
               <dd className="source-modified">{t('footer.licence.modified')}</dd>
             ) : null}
           </>
