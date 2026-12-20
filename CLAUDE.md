@@ -11,14 +11,14 @@ Product guide. Authoritative for the inside of SOSForge; the SuiteForge
 ## What it is
 
 A real-time tracker for earthquakes, tsunamis, volcanoes and disaster alerts.
-**Thirty-four sources registered, thirty-three enabled by default** (UKEA ships
+**Thirty-five sources registered, thirty-four enabled by default** (UKEA ships
 off: Meteoalarm's UK feed already relays it word for word), merged into one
 normalized feed, broadcast over websocket with a one-second heartbeat. FastAPI
 + React 19 / Vite / TypeScript / Zustand / MapLibre. No API key is needed to
 READ any of them: they are all public.
 
-> Reading them is free. **Reselling them is not**, and it is not uniform: 20 of
-> the 33 permit commercial redistribution, 13 do not. Before any paid tier,
+> Reading them is free. **Reselling them is not**, and it is not uniform: 21 of
+> the 34 enabled permit commercial redistribution, 13 do not. Before any paid tier,
 > white-label or history export, read `tasks/spec-licences-sources.md` -- it
 > quotes each licence verbatim with the date it was read. Do not re-derive a
 > licence from the agency's type; that file exists because the answer is wrong
@@ -30,6 +30,15 @@ what "a source" means here, `.env.example` documents every one of them, and
 `make check-env` fails the build when it does not. **This line said "Nineteen"
 until 2026-12-20**, while 34 were registered, which is why the count now has a
 checker behind it instead of a human's memory.
+
+That checker is `backend/tests/test_claude_md_counts.py`, and it did not exist
+until 2026-12-20 either: the paragraph above claimed one for a day while
+`make check-env` only checked that every setting is documented, which is a
+different thing entirely. In that day the line drifted again -- `felt` became a
+supervised source with a health row, so 34 ran while this said 33. The test now
+reads the number words out of this file and compares them with `LABELS` and
+`build_sources()`, so the next drift is a red build and not a reader's
+surprise. If you change a count here, run the backend suite.
 
 Live at <https://sosforge.soclose.co> (helper VPS, `/root/SAAS/SuiteForge/SOSForge`).
 

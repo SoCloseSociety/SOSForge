@@ -2941,3 +2941,53 @@ forgotten. The product was never at fault -- its `now` is the one-second tick.
 tsunami flag as clearing the floor outright; the agent does not do it at that
 site. The drill does not currently cover that case, so it is a suspicion, not a
 finding.
+
+## Lane L, part 2 -- what the live browser found that the tests could not
+
+The attribution lane passed every test and showed **nothing** on the live site.
+`/api/sources` carried the licence; the footer's rows come from the **websocket
+tick**, which did not. Every test injected the field by hand, so not one of
+them could see it. A real Chrome against production found it in a minute.
+
+Putting it on the tick would have been the easy fix and the wrong one: a tick
+is once a second, and ~400 bytes a source times 34 sources is 13 KB/s per
+connected client on a feed whose whole promise is keeping up.
+
+- [x] `/api/licences`, shaped like `/api/alert-rules`: static bytes, strong
+      ETag, `public, max-age=3600, must-revalidate`, one fetch a session
+- [x] `frontend/src/licences.ts`: fetched once, row wins over table, a failed
+      fetch clears its own cache so the next reader retries
+- [x] tests on the path that ships: fetched, dead, and row-over-table, plus a
+      backend test that the health snapshot still carries NO licence -- which is
+      the entire reason the route exists
+- [x] verified in real Chrome against production: credit, terms link and the
+      modification notice all render, in French, 0 overflow at 390 px
+
+## The counts in CLAUDE.md are now checked (2026-12-20)
+
+CLAUDE.md said the source count "now has a checker behind it instead of a
+human's memory". There was no such checker: `make check-env` checks that every
+setting is DOCUMENTED, which is a different thing. In the one day since that
+sentence was written the line drifted again -- `felt` became a supervised
+source with a health row, so 34 ran while the file said 33.
+
+- [x] `backend/tests/test_claude_md_counts.py` reads the number words out of
+      CLAUDE.md and compares them with `LABELS`, `build_sources()` and the
+      licence table's commercial split. Proven to fail on the exact drift that
+      happened, then restored.
+- [x] CLAUDE.md corrected: **35 registered, 34 enabled**, 21 of the 34 sellable
+      and 13 not.
+
+## Small things seen and NOT changed, for whoever is next
+
+- **HEAD drops the ETag** on `/api/licences` AND on `/api/alert-rules` (0 of 1
+  header present on HEAD, 1 of 1 on GET). GET revalidates to 304 correctly on
+  both, and every client here uses GET, so this costs nothing today; a
+  HEAD-based cache in front would re-download. Pre-existing, not introduced by
+  this lane.
+- **`nosniff` is sent twice** on `/download/sosforge-latest.apk`, the same
+  double-header shape as the CSP. Harmless (identical values) but it is the
+  same root cause: the container and the host vhost both add it.
+- The agent does not treat a tsunami flag as clearing the floor at the site
+  where the web and Android both do. The drill does not cover that case, so it
+  is a suspicion and not a finding.
