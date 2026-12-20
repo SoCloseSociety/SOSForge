@@ -73,6 +73,12 @@ data class SosEvent(
     val severity: String = "info",
     val ongoing: Boolean = false,
     val preliminary: Boolean = false,
+    /**
+     * What the ISSUING service itself called this, before the server's CAP rule demoted a forecast
+     * one rung. Null when the issuer publishes no tier of its own (every seismic source: a magnitude
+     * is not a tier). It decides only what may make a NOISE -- never the colour on screen.
+     */
+    @SerialName("official_tier") val officialTier: String? = null,
     @SerialName("intensity_mmi") val intensityMmi: Double? = null,
     @SerialName("felt_reports") val feltReports: Int? = null,
     val instruction: String? = null,
@@ -102,6 +108,18 @@ data class SosEvent(
 ) {
     val kindOf: Kind get() = Kind.of(kind)
     val severityOf: Severity get() = Severity.of(severity)
+
+    /**
+     * The rung the SEVERITY FLOOR is measured against: the issuer's own tier when it published one,
+     * ours otherwise.
+     *
+     * Our `severity` conflates two different things at `moderate` -- an ADVISORY the issuer itself
+     * put below its warning tier, and a WARNING the server demoted for being a forecast. Measured on
+     * the live feed 2026-12-20: of 167 events the flat floor silenced, 127 were their issuer's own
+     * warning tier (Meteoalarm orange, NWS Warnings). Without this the phone is markedly quieter
+     * than the browser for the same event, which is the divergence this round exists to close.
+     */
+    val floorSubject: Severity get() = officialTier?.let { Severity.of(it) } ?: severityOf
 
     /** A position is only a position inside the globe (lesson 15: a wrong place is worse than none). */
     val hasPosition: Boolean

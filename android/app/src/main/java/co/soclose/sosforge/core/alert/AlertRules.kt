@@ -196,7 +196,11 @@ object AlertRules {
     /** The kind and severity filters the owner chose. A tsunami flag counts as extreme and as "tsunami". */
     fun passesPrefs(e: SosEvent, prefs: AlertPrefs): Boolean {
         val kindOk = e.kind in prefs.kinds || (e.tsunami && Kind.TSUNAMI.key in prefs.kinds)
-        return kindOk && rankOf(e) >= floorFor(e, prefs).rank
+        // The FLOOR is measured against the issuer's own tier where there is one
+        // (`floorSubject`), not against our demoted severity. Everything else -- the
+        // alarm's rank, its colour, its escalation -- still uses `rankOf`.
+        val subject = if (Geo.isTsunami(e)) Severity.EXTREME.rank else e.floorSubject.rank
+        return kindOk && subject >= floorFor(e, prefs).rank
     }
 
     /**

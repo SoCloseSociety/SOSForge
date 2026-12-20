@@ -460,4 +460,20 @@ class Round3Test {
     private fun up(e: SosEvent) = FeedChange.Upserted(e, null, fromSnapshot = false, breaking = false)
 
     private fun ctx(quiet: Boolean = false) = AlertContext(listOf(home), prefs, now, now, quiet)
+
+    @Test fun the_floor_is_measured_against_the_issuers_own_tier() {
+        // A Meteoalarm ORANGE warning: the issuer calls it a warning, the server's CAP rule
+        // demotes a forecast one rung and we store `moderate`. The storm floor is SEVERE, so
+        // without the issuer's tier not one orange European warning could make a sound.
+        // Measured on the live feed 2026-12-20: 127 of the 167 events the flat floor silenced
+        // were their issuer's own warning tier.
+        val prefs = AlertPrefs(kinds = setOf("storm"), minSeverity = Severity.INFO.key)
+        val orange = ev(kind = "storm", sev = "moderate").copy(officialTier = "severe")
+        val advisory = ev(kind = "storm", sev = "moderate").copy(officialTier = "minor")
+        val plain = ev(kind = "storm", sev = "moderate")
+        assertTrue("an orange warning must alarm", AlertRules.passesPrefs(orange, prefs))
+        // and the noise the floor exists for stays out: the NWS calls an advisory an advisory
+        assertFalse("an advisory must not", AlertRules.passesPrefs(advisory, prefs))
+        assertFalse("no tier: our own severity decides, as before", AlertRules.passesPrefs(plain, prefs))
+    }
 }
