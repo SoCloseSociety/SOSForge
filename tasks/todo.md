@@ -982,6 +982,172 @@ pass / 6 fail across v1, zoned fg/bg, drop, poll and agent clients; web drill
 - [x] round 2 final head 138f632: pytest 981, vitest 468, agent 58, drills
       75/75, CI green on PR #5 (backend, frontend, agent). Waiting for the
       owner's go to merge and deploy (scripts ready in the scratchpad).
+- [x] Round-2 regression found by --near: Near me at a granted position (what
+      real visitors get) shows NO event above the fold on 280x653, 320x568,
+      360x640, 375x667 and 568x320, where production shows 1 to 4. Place mode
+      fails the same five. Fix on branch fold-fix-2026-10-27 (from b1e5bc2),
+      judged plan "same places, shorter controls" + grafts:
+  - [x] 1. ScopeBar: the two `.scope-elsewhere` pills become ONE control, one
+        `.scope-count` per count (far danger permanent, zero included;
+        unlocated with its own "?" glyph and full label, only when > 0), the
+        two labels joined by `scope.counts.sep` in the control's name
+  - [x] 2. styles.css base: `.scope-elsewhere` wraps (16 px radius, not a
+        pill), `.scope-count` parts, the amber glyph per part
+  - [x] 3. App.tsx: Kpis short labels on a phone, `panel-scoped` on the
+        panel in Near me / place, `data-scope` on `.app`
+  - [x] 4. i18n: `kpi.quakes.short`, `kpi.maxmag.short`, `kpi.tsunami.short`,
+        `scope.counts.sep` in the five dictionaries
+  - [x] 5. phone block: header, kpi, filters (inset search border), scope bar
+        (inset switch), banner paddings
+  - [x] 6. short-screen block: the scoped landscape grid (filters full
+        width, feed left, scope bar right); counters stand down on portrait
+        phones under 600 px tall outside World
+  - [x] 7. under 600 px: the scope switch drops its decorative glyphs
+  - [x] 8. tests: phoneFold.test.tsx (one control, its name, per-part amber,
+        short labels on a phone, panel-scoped + data-scope), 14 tests,
+        mutation-checked (each of three reverts fails its test)
+  - [x] 9. verify: tsc, vitest, build; responsive.py World / --near /
+        --place, 29 viewports, >= 48 px of the first event on the 6 small
+        ones; shots of iPhone SE 1 and landscape 568, both themes
+  - [x] 10. review section: before/after table, residual risks
+
+### Review -- the phone fold (fold-fix-2026-10-27, 2026-10-27)
+
+Measured with the integrator's tools/responsive.py (measure() + verdict(),
+plus the first `.item` box), one Chrome at a time, live data from :8341,
+Near me at 48.85,2.35, place "Ko Samui". Before = b1e5bc2, after = this
+branch, run back to back. Cells: tool verdict, first event top / px of it
+visible (viewport height minus top, capped by the row's bottom).
+
+| en | World before | World after | Near me before | Near me after | place before | place after |
+|---|---|---|---|---|---|---|
+| 280x653 | pass 605/48 | pass 513/140 | FAIL 691/-38 | pass 561/92 | FAIL 691/-38 | pass 561/92 |
+| 320x568 | pass 555/13 | pass 465/103 | FAIL 659/-91 | pass 466/102 | FAIL 659/-91 | pass 466/102 |
+| 360x640 | pass 597/43 | pass 525/115 | FAIL 701/-61 | pass 525/115 | FAIL 701/-61 | pass 573/67 |
+| 375x667 | pass 624/43 | pass 552/115 | FAIL 676/-9 | pass 552/115 | FAIL 728/-61 | pass 600/67 |
+| 568x320 | pass 306/14 | pass 286/34 | FAIL 358/-38 | pass 238/82 | FAIL 420/-100 | pass 238/82 |
+| 390x844 | pass 681/117 | pass 609/116 | pass 733/111 | pass 609/116 | pass 785/59 | pass 657/91 |
+
+| fr | World before | World after | Near me before | Near me after | place before | place after |
+|---|---|---|---|---|---|---|
+| 280x653 | pass 595/58 | pass 513/140 | FAIL 673/-20 | pass 561/92 | FAIL 673/-20 | pass 561/92 |
+| 320x568 | pass 538/30 | pass 465/103 | FAIL 641/-73 | pass 466/102 | FAIL 641/-73 | pass 466/91 |
+| 360x640 | pass 597/43 | pass 525/115 | FAIL 701/-61 | pass 539/101 | FAIL 701/-61 | pass 573/67 |
+| 375x667 | pass 624/43 | pass 552/115 | FAIL 728/-61 | pass 552/115 | FAIL 728/-61 | pass 600/67 |
+| 568x320 | pass 306/14 | pass 286/34 | FAIL 358/-38 | pass 238/82 | FAIL 420/-100 | pass 238/82 |
+| 390x844 | pass 701/112 | pass 628/96 | pass 753/91 | pass 628/139 | pass 805/39 | pass 676/71 |
+
+All 29 viewports, after: 29/29 in World, Near me and place, en AND fr
+(before, en: 29, 24, 24). The unmodified tool exits 0 in World and --near;
+with --place it fails all 29 on "the place report did not open" only: the
+PlaceReport button is another lane's component, not on b1e5bc2. The 20
+near/place checks of the plan: lowest 67 px. Tops as predicted (561, 466,
+525, 552, 600, 238; fr 360x640 at 539 for 538 predicted).
+
+Deviation from the plan, measured: the plan's visually hidden ", " span
+between the two counts named the control "17 severe elsewhere , 9 ..." in
+Chrome (it pads inline-flex parts) and "elsewhere,1 severe" in jsdom (it
+trims each part). The control gets `aria-label` = the two visible labels
+joined by `scope.counts.sep`, only when both parts show; Chrome's
+accessibility tree now reads "17 severe elsewhere, 9 severe without a
+location" and "ほかの地域で重大 17 件、位置不明の重大 9 件".
+
+Shots (iPhone SE 1, landscape 568, Near me and place, Lunar and Soft):
+search and switch at 44 px with the frame drawn inside, Tab into the search
+shows the ring around it, the "?" part and the triangle in amber, the
+circle of "nothing elsewhere" not.
+
+Not reached, and why: World at 568x320 shows 34 px of the first event
+(14 before), under the 48 px target though it passes the gate. The plan
+keeps World's landscape grid, and it needs two 44 px control rows (the
+search + Filters, the watch line, and the switch do not fit one 544 px
+row): header 53 + banner 32 + map floor 100 + 101 = 286. 48 px needs one
+of what the judge dropped or did not take: the header/banner/panel
+squeezes (-16 px), the scoped grid in World (the World feed at 7/13 of the
+width, beside a column holding only the switch), or the watch line out of
+the panel. Without a major alert banner it is 66 px.
+
+Residual risks:
+- the scoped landscape feed is 7/13 of the width;
+- focus reaches the right-hand scope bar before the feed;
+- without :has() support, the open watch card stays about 254 px wide;
+- short KPI labels also apply on 600 to 779 px portrait screens;
+- laptop 1280x720, Near me: the one control wraps to two lines in the
+  sidebar, scope bar 101 -> 109 px, first event 507 -> 515 (still 2 above
+  the fold); place mode there went 547 -> 515;
+- 841x673 (two columns, outside this fix) in place mode: 12 px of the
+  first event before and after, unchanged;
+- in landscape place mode the count wraps to three lines (59 px) in the
+  right column: beside the feed, it no longer moves the fold.
+
+### Review -- recheck of the fold fix (63923e4, 2026-10-27)
+
+Each claim reproduced first (Vite :5342 from this worktree, API :8341, one
+Chrome at a time), then fixed or explained.
+
+- [x] FIXED, forced colours (medium + its low twin): at 320x568, forced
+      colours on, `.tools-row .search` border 0 / shadow none and
+      `.scope-switch` the same: no frame. The pressed segment was
+      indistinguishable too (pressed bg black, unpressed transparent on
+      black) at EVERY width, 1280x720 included: that half predates this
+      branch. Now an outline (1px CanvasText, offset -1px) in forced colours
+      at phone widths only (the desktop border is not doubled), and the
+      pressed segment in Highlight / HighlightText with
+      `forced-color-adjust: none`: without the opt-out Chrome painted its
+      Canvas backplate behind the HighlightText label, a black box where
+      "Near me" was (seen in the shot, then fixed). Normal rendering is
+      unchanged (same computed shadows, same block heights).
+- [x] FIXED, mouse on the phone layout: input 22.4 px in its 44 px frame,
+      `elementFromPoint` 4 px inside the top and bottom hit `div.search`.
+      `align-self: stretch`: input 44 px with a mouse AND with touch, all
+      three points hit the input.
+- [x] FIXED, id `kpi.tsunami.short` "Tsunami aktif" -> "Buletin tsunami":
+      92.0 px in a 95 px card at 320 (one line), two lines at 280 where
+      "M maks 1 jam" already took two: the counters' height is unchanged
+      (63 / 47 px).
+- [x] FIXED (comments), "one line per count": true only when the label fits;
+      ScopeBar.tsx and styles.css now say a longer label wraps inside the
+      control (344 px, French at 360), never out of it.
+- [ ] NOT FIXED, landscape 568x320: the far-danger count is fully visible
+      (16/16 px) but "9 severe without a location" shows 8 of 16 px (Near
+      me) and the clear button 23 of 44 (place); the page scrolls, nothing
+      is clipped. Structural: 320 - 238 = 82 px below the tools row cannot
+      hold two stacked 44 px targets (88 px), and moving the bar up beside
+      the tools (the base layout) drops the first event to 34 px. Needs a
+      DOM change (the watch line out of `.filters`), not a CSS tweak.
+- [ ] NOT FIXED here, the App.tsx conflict: still the one conflict against
+      0b809f8 AND the current head aeea1e3 (styles.css, i18n.ts, todo.md
+      merge cleanly). Resolution: keep the head's `.map-report` block, then
+      this branch's `panel-scoped` section line. Built that way in scratch:
+      tsc clean, vitest 567/567, and the unmodified tool (head version, with
+      `data-focus-at` and 568x320 at 200 %) passes --place 11/11 (the place
+      report opens, the place lands clear of its button) and --near 11/11
+      on the 11 small and reference viewports.
+- [x] EXPLAINED, place mode on this branch alone: every viewport fails only
+      on "the place report did not open" (and, with the tool's newer
+      version, "no data-focus-at"): both are the integration branch's
+      features, absent from b1e5bc2. On the merged tree both pass (above).
+- [ ] PRE-EXISTING, landscape map controls under the attribution: not
+      changed by this branch; a horizontal zoom group would collide with
+      the head's `.map-report` (it reserves only 56 px at the right edge).
+      To fix on the integration head.
+- [ ] PRE-EXISTING, found on the way: in forced colours no keyboard focus
+      shows at all (the global `:focus-visible` ring is a box-shadow with
+      `outline: none`; a focused button measured outline none, shadow
+      none). Needs a global forced-colors focus rule, every focusable
+      element, so not in this branch.
+
+Measured back to back, before = 6dbd086, after = 63923e4, en, fold.py (the
+tool's own measure() + verdict()): World, Near me and place 29/29 before
+and after; every block above the feed identical before/after on all 87
+rows (only feed length and live-data heights moved; the 50 px map change
+on 841x673 was A/B-checked with HEAD's stylesheet vs this one: 304 = 304).
+First event top / px visible, after (same as before): 280x653 513/140,
+561/92, 561/92; 320x568 465/103, 466/102, 466/102; 360x640 525/115,
+525/115, 573/67; 375x667 552/95, 552/115, 600/67; 568x320 286/34, 238/82,
+238/82 (World / Near me / place). The unmodified tool, current version:
+World 30/30, --near 30/30. Gates: tsc, vitest 482/482, build (the
+forced-colors rules survive minification).
 - [ ] later: an OpenFreeMap style without the unused relief raster, for the
       app's offline packs (104 MB of the old 157 MB world pack)
 - [ ] remaining lanes (G, C2, P, Q, A, K) -> next PR + deploy, APK published
@@ -1848,3 +2014,844 @@ highest-risk row), `bmkg`, `afad`, `ash`, `wmo`, `jma_eew`, `cenc`, `ssn`,
   different product), and **Open-Meteo**, the most open-sounding name, is the
   one we may not call at all on its free tier -- `place/om.py` already reads
   the S3 bucket instead, which is correct and must not be "simplified" back.
+## Place report (2026-10-27) -- plan (critical files main.py, core/config.py, core/privacy.py, pyproject.toml)
+
+The owner, after searching "koh samui" and seeing nothing: "notre systeme
+devrait tout donner! meteo, mers, vent, air, risque etc, tout l'historique".
+`GET /api/place?lat=&lon=` builds a report of 22 blocks for one searched or
+clicked point (never the device position: "your location never leaves your
+device" stays true). Contract v1 (corrected) is the spec; this is the order
+of work and what each critical file gets.
+
+- [x] Base: this lane starts from `feat/sosforge-round2-2026-10` (privacy.py,
+      climate.py, `geocode.AddressBudget` and lesson 30 live there, not on main).
+- [x] `pyproject.toml`: `numpy==2.5.4`, `omfiles==1.2.0` (exact pins). Gate
+      before the first commit: `pip install .` in `python:3.12-slim`
+      linux/amd64, `app/data/*.json` present in the installed package, one
+      real `.om` read from the Open-Meteo bucket. Fails -> `air`, `pollen`,
+      `sea.waves`, `sea.level` are removed from this work, never placeholders.
+- [x] `core/config.py`: `enable_place`, `place_budget_seconds` (8),
+      `place_max_upstream` (16), `place_rate_burst` (4), `place_rate_per_second`
+      (0.0667), `place_cache_entries` (4096), `place_history_cache_mb` (64).
+- [x] `core/privacy.py`: an httpx filter that rewrites every URL argument
+      (`str` or `httpx.URL`) for a `place.fetch.HOSTS` host to `scheme://host`
+      (NWS carries the point in the PATH: `/points/61.2180,-149.9000`).
+      `lat`, `lon`, `radius_km` stay outside `SAFE`, so access logs blank them.
+- [x] `main.py`: one route `GET /api/place` (strict query read from
+      `request.query_params`: 400 `bad_point` / `bad_radius` / `bad_lang` /
+      `unknown_param`, duplicates refused, -0.00 normalised; 404
+      `place_disabled`; 429 `rate_limited` + Retry-After from its own
+      `AddressBudget(4, 1/15)`, spent only when the report starts a new
+      upstream fetch; ETag = sha1 of the body minus `server_time` and every
+      `fetched_at`, 304 on If-None-Match, `Cache-Control: no-cache`), and
+      `"place"` in FEATURES when enabled. The alerts block reads the store
+      through a provider main.py passes in; the package never imports main.
+- [x] `backend/app/place/`: block envelope + messages (5 languages), fetch
+      layer (UA, HOSTS, global 16 / per-host caps, token buckets, queue bound
+      -> `busy`, timeouts, retry-once, single flight, LRU + byte-bounded caches,
+      60 s failure memory, URL-free reasons, a 4-thread executor), geo
+      (country rule of `countries.ts` ported, NEAR_BORDER_KM 25, coast distance
+      with a bbox prefilter, sea gate), `.om` range adapter (thread -> loop,
+      If-Match, meta re-check), PNG decoder, METAR parser, and the 22 blocks.
+- [x] Tests offline only, on verbatim fixtures copied with a MANIFEST per family.
+- [x] Live: API on :8338 (PID recorded, stopped by PID), the 8 places, each
+      block's status and as_of recorded below; no coordinate or place-host URL
+      path in any log line (grep recorded).
+
+### Place report -- review (2026-10-27)
+
+**The `.om` gate.** `pip install .` in `python:3.12-slim` linux/amd64 passed,
+the installed package holds `app/data/{countries,iso3,coastline_50m,guidance}.json`,
+and a real read from the bucket succeeded (cams_global pm2_5 at the Ko Samui
+cell: 7.3 ug/m3, run 2026-10-27 00Z) -- under Rosetta (a throwaway colima VM,
+deleted after). Under colima's default QEMU emulation the same read died with
+**SIGILL**: the omfiles 1.2.0 linux wheel uses AVX2 (5905 ymm instructions,
+no AVX-512, scanned with objdump), and an illegal instruction kills the whole
+process, not the block (lesson 3). So `om.decoder_ready()` reads
+`/proc/cpuinfo` first: without `avx2` the four `.om` blocks are
+`unavailable` with that reason and the decoder never runs. To check on the
+production VPS before deploying: `grep -c avx2 /proc/cpuinfo`.
+
+**Captures recorded live for this work** (verbatim, sidecar + MANIFEST): MET
+Oslo (Nordic gusts and precipitation probability), the EPA AQS breakpoint CSV,
+the EEA EAQI page (2024 bands), the INFORM workflow group listing, every
+Aqueduct `(cat, label)` pair (25), the GWIS world probe for today, today+7 and
+an unrendered date (2026-11-20: a real 82-byte answer with no colour), the
+IBTrACS v04 column documentation (wind averaging per agency), and the NCEI
+OpenAPI description (from the research lane's raw capture, URL not recorded).
+
+**Still out of `data` until their captures exist** (contract rule): MFWAM
+period / direction / partitions; SMOC currents; cams_global CO, AOD and
+clear-sky UV (the US AQI says "CO not included"); cams_europe alder, mugwort,
+olive; CoastWatch `analysis_error` / `sea_ice_fraction`; NDBC owner names
+(`owner` stays null). Not tested for lack of a real two-chunk cassette: the
+2294/2295 chunk straddle; the meta run-change branch (the re-read after a cold
+read and its absence after a warm one are tested).
+
+**Measured and changed on the way:**
+- a cold cams_global cell (7 variables x 5 ranges) read one variable at a time
+  missed the 8 s budget at all 8 places; all variables in parallel -> it fits
+  on most first views (Lima, Kathmandu, mid-Pacific complete on the first view);
+- two warm reports 2 s apart had different ETags: the live block's `as_of` is
+  `server_time`, and an event's `last_seen` moves on every poll. The ETag now
+  drops a live block's `as_of` and hashes alerts as id|revision|updated_at
+  (the `/api/events` doctrine); measured after: same ETag, 304;
+- GDO at the mid-Pacific CELL CENTRE answers dates with null soil values where
+  the exact point answered an empty series: both now read as "no soil series";
+- MET Norway: TLS setup is 1.3 to 2 s from this machine; under the startup
+  load some first reads hit the 5 s connect timeout. The reason now says
+  "no connection to api.met.no within 5 s"; the next report (failure memory
+  60 s) succeeded everywhere;
+- GWIS publishes no FWI pixel at Ko Samui (the island is outside ECMWF's land
+  mask: the tile is transparent there) nor at the Paris pixel: `masked`.
+  **WRONG, corrected by the fixer pass below**: the pixel read was 16.7 km
+  away, in the sea; GWIS renders "low" on the island itself.
+
+**Live smoke, :8338, real sources, `SOS_DATA_DIR` in the scratchpad.** Cold =
+first report after a restart (IBTrACS index read from disk), warm = the same
+places a few minutes later. `U` unavailable, `NA` not applicable, else the
+block's own `as_of` (UTC, MM-DD HH:MM). Warm run:
+
+| block | Ko Samui | Tokyo | Paris | Lima | Reykjavik | Anchorage | Kathmandu | mid-Pacific |
+|---|---|---|---|---|---|---|---|---|
+| `weather_now` | 10-27 14:00 | 10-27 14:30 | 10-27 14:30 | 10-27 14:00 | 10-27 14:00 | 10-27 14:38 | 10-27 14:30 | U no_station |
+| `forecast_hourly` | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 |
+| `forecast_daily` | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 |
+| `wind` | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 13:17 | 10-27 12:17 (NWS) | 10-27 13:17 | 10-27 13:17 |
+| `sea.waves` | 10-27 00:00 | 10-27 00:00 | NA inland 150 km | 10-27 00:00 | 10-27 00:00 | 10-27 00:00 | NA inland 648 km | 10-27 00:00 |
+| `sea.level` | 10-27 00:00 | 10-27 00:00 | NA inland | 10-27 00:00 | 10-27 00:00 | 10-27 00:00 | NA inland | 10-27 00:00 |
+| `sea.temperature` | 10-25 12:00 | 10-25 12:00 | NA inland | 10-25 12:00 | 10-25 12:00 | 10-25 12:00 | NA inland | 10-25 12:00 |
+| `sea.buoy` | U no_station | U no_station | NA inland | U no_station | U no_station | 10-27 14:22 (APMA2) | NA inland | U no_station |
+| `air` | 10-27 00:00 | 10-27 00:00 | 10-27 00:00 | 10-27 00:00 | 10-27 00:00 | 10-27 00:00 | 10-27 00:00 | 10-27 00:00 |
+| `pollen` | U no_coverage | U no_coverage | 10-27 00:00 | U no_coverage | 10-27 00:00 | U no_coverage | U no_coverage | U no_coverage |
+| `drought` | 10-01 00:00 | 10-01 00:00 | 10-01 00:00 | 10-01 00:00 | 10-01 00:00 | 10-01 00:00 | 10-01 00:00 | NA at_sea |
+| `fire.hotspots` | 10-27 11:36 | 10-27 11:36 | 10-27 11:36 | 10-27 11:36 | 10-27 11:36 | 10-27 11:36 | 10-27 11:36 | 10-27 11:36 |
+| `fire.danger` | U masked | 10-27 00:00 | U masked | 10-27 00:00 | 10-27 00:00 | 10-27 00:00 | 10-27 00:00 | NA at_sea |
+| `risk.water` | 08-10 14:44 (2023) | 2023 | 2023 | 2023 | U masked | 2023 | 2023 | NA at_sea |
+| `risk.country` | 09-02 00:00 | 09-02 00:00 | 09-02 00:00 | 09-02 00:00 | 09-02 00:00 | 09-02 00:00 | 09-02 00:00 | NA no_country |
+| `history.earthquakes` | 10-27 12:01 | 10-27 12:01 | 10-27 12:01 | 10-27 12:01 | 10-27 12:01 | 10-27 12:01 | 10-27 12:01 | 10-27 12:01 |
+| `history.significant_earthquakes` | 10-22 14:33 | same | same | same | same | same | same | same |
+| `history.tsunamis` | 10-09 17:56 | same | same | same | same | same | same | same |
+| `history.eruptions` | 05-07 00:00 | same | same | same | same | same | same | same |
+| `history.volcanoes` | 03-31 00:00 | same | same | same | same | same | same | same |
+| `history.cyclones` | 10-25 00:00 | same | same | same | same | same | same | same |
+| `alerts_now` | live | live | live | live | live | live | live | live |
+| complete | true | true | true | true | true | true | true | true |
+| ok / unavailable / n.a. | 19/3/0 | 20/2/0 | 17/1/4 | 20/2/0 | 20/2/0 | 21/1/0 | 17/1/4 | 15/3/4 |
+
+Cold run (first view): complete at Lima, Kathmandu, mid-Pacific; elsewhere
+3 to 10 blocks `budget` (NCEI tsunamis on its one slot every time, as the
+contract expected), Ko Samui `fire.hotspots` `warming` (5.4 MB FIRMS files on
+the first read). Every `unavailable` and `not_applicable` above is a measured
+state of the upstream, not ours: no METAR within 50 km of the mid-Pacific
+point, no NDBC station within 100 km reporting in 3 h, CAMS Europe ends at
+30.05 N, the GWIS land mask, no Aqueduct sub-basin polygon at the Reykjavik
+point (1:50m coast), no country at sea.
+
+`place` objects (live): Reykjavik IS / IS / at_sea false / coast 0.0 km;
+Stockholm SE / 0.7 km; NYC US / 2.5 km; Lisbon PT / 2.1 km; Ko Tao null / []
+/ at_sea **true** / 36.7 km (the 1:50m limit, owner decision).
+
+Live HTTP: `/api/version` lists `place`; a warm Ko Samui report answered 200
+with `Cache-Control: no-cache` and an ETag, then 304 on If-None-Match, and a
+second 200 two seconds later carried a new `server_time` with the same ETag;
+five new places in a row from one address: the fifth got 429
+`rate_limited`, Retry-After 7.
+
+Log audit (4490 lines over the four runs): 59 `/api/place` access lines, all
+`lat=-&lon=-`; 2999 httpx lines to place hosts, all `scheme://host` only (this
+also shortens the live USGS feed's own httpx lines to the host: same host);
+no coordinate of a queried place, no "Task exception was never retrieved", no
+traceback. Gates: ruff check + format on app and tests, mypy app, pytest
+1135 passed (935 before). Server PIDs 54855, 76573, 84083, 92937 started and
+stopped by PID, each checked to be the :8338 listener with this worktree's cwd.
+
+## Place report -- fixer pass on the live-truth and backend-review findings (plan, critical file main.py)
+
+Twenty findings, each reproduced before it is touched (or shown not real with
+evidence); every new fixture is a verbatim capture with its sidecar and a
+MANIFEST entry. `main.py` gets two lines of the place route only (the IPv6
+/64 key of the place budget, a `Server-Time` header on the 200 AND the 304);
+nothing else in it moves.
+
+- [x] `fire.danger`: the pixel read is the requester's own point (a tile
+      centred on it, 0.01 deg per pixel), not a 2 deg tile's pixel up to 17 km away.
+- [x] `sea.level`: datum is the GLOBAL mean sea level (Open-Meteo's own docs);
+      the window mean is exposed so the local offset is visible.
+- [x] `sea.buoy`: owner names from NDBC `station_owners.txt`, credited in the block.
+- [x] stale-while-revalidate: a copy served while its refresh runs makes the
+      report `complete: false` (retry in 5 s), so does a `warming` block; a
+      background refresh never spends a client's token.
+- [x] `risk.water`: `bws_raw` requested and returned.
+- [x] US AQI: the full AQS table (501-999 rows, the 1-h SO2 cap, 1-h ozone),
+      never a pollutant dropped above the table.
+- [x] executor: `.om` reads that wait on the network get a pool of their own;
+      `place_of` never queues behind them.
+- [x] memory: MET / NWS grid caches hold the reduced payload and a byte bound
+      on a measured size; history sizes measured, the MB setting is the total.
+- [x] IBTrACS: first-ingest failures back off (minutes to hours), a parse
+      failure keeps the download; one disk load shared by concurrent reports.
+- [x] `om.series` stale fallback re-sliced to the asked window; `alerts_now`
+      as_of = newest source success; `round_point` wraps 180 and clamps 90.
+- [x] tests on invented or mismatched payloads replaced by real captures;
+      GVP licence and citation checked against GVP's own terms.
+- [x] gates, live smoke :8338 at the eight places (PID recorded, stopped by PID).
+
+### Fixer pass -- review (2026-10-27)
+
+Every finding was reproduced before it was touched; none turned out not real.
+New fixtures are verbatim captures (sidecar with URL, fetch time, status,
+headers, User-Agent; MANIFEST `additions` entries), most of them of the very
+URL the code now sends.
+
+| # | finding | reproduced | fix | test (verbatim fixtures) |
+|---|---|---|---|---|
+| 1 | `fire.danger` read 2-17 km from the point | live, 8 places x 3 days: Samui `masked` where the point is `low` (old pixel 9.403,99.903 = sea); Lima 10-28 `moderate` where the point is `high` | 9x9 tile centred ON the rounded point, 0.01 deg/px (`tile_box`); matched a 101 px reference at all 8 places x 3 days | Samui/Lima/Paris point tiles + the two old cell tiles |
+| 2 | `sea.level` "relative to mean sea level" | Open-Meteo docs: datum is the GLOBAL mean sea level; 49 h means +1.02 (Samui) to -0.40 (Reykjavik) | `datum: global_msl`, `window_mean_m` (derived); docstrings fixed | marine docs page; Lima cassette |
+| 3 | buoy owner never named | APMA2 `MA` = Marine Exchange of Alaska in `station_owners.txt` | owners file read (24 h, swr), `owner`, `owner_country`, and the owner in the block's own attribution | owners file; every owner code of the table resolves |
+| 4 | swr served a 31-min copy as complete | live: VTSM 1400Z shown while AWC had 1500Z | a copy served while its refresh runs -> `complete: false`, retry 5 s | AWC cache file; live: 16:24:43 `complete false`, 16:24:49 fresh `fetched_at`, `complete true` |
+| 5 | `warming` left `complete: true` | first IBTrACS ingest | a finished `warming` block -> `complete: false` | held IBTrACS download |
+| 6 | `bws_raw` never selected | Carto: Samui 0.491, Lima 1.678 | selected and returned | two new Carto captures (old Samui capture removed) |
+| 7 | US AQI dropped a pollutant above the table | offline: PM2.5 400 + PM10 700 -> "good" | every AQS row but NONE (501-999 rows, 1-h SO2 cap 200 `at_least`, 1-h ozone, the larger ozone index); above the last row = its ceiling, `at_least` | AQS CSV; 12 real CAMS cells (8 places + Bodele, Taklamakan, Delhi, Lahore) read live: identical before/after, none above the old table today |
+| 8 | `place_of` and `.om` readers on the 4 decode threads | 2.96 s on a 0.5 s budget | `place_of` on the loop (0.7-0.8 ms, tables preloaded at startup); `.om` readers in `om.READERS` (8) | both scenarios fail on the old wiring (2.96 s, 2.98 s), pass now |
+| 9 | MET / NWS caches unbounded in bytes | 259 KB / 330 KB parsed per entry | slim payloads (MET 197 KB, NWS grid 31 KB), `fetch.deep_size`, 64 MB / 16 MB bounds | blocks identical from full and slim at 4 MET captures + NWS |
+| 10 | first ingest retried the 333 MB every 60 s | code path | backoff 10 min doubling to 6 h; a complete download is KEPT and revalidated (304 = no download) | column documentation PDF as the unparsable body |
+| 11 | concurrent disk load started a download | code path | one shared disk-load task | slow load, two reports; live: two reports at startup, no NCEI request in the log |
+| 12 | history sizes 2.3-3x low, MB per cache | deep sizes measured | deep size per entry; the MB is the total (a third each) | Kathmandu USGS, Lima runups |
+| 13 | stale om series kept its old window | code path | `om.within` cuts to the asked window; `need_hour` fails with the refresh's reason | Paris cassette, refresh failing +20 h and +50 h |
+| 14 | `alerts_now` always "as of now" | code path | as_of = newest `last_ok`; no overwrite in `compose.body` | sources failing 2 h -> stale |
+| 15 | background refresh spent the client's token | code path | swr refresh and the IBTrACS daily check claim nothing | empty budget, no 429 |
+| 16 | invented / mismatched test payloads | the four tests named | Paris soil, Reykjavik trio (window to 09-15: rdria ends null after 1), USGS `limit=1` probe and the exact cell query | captured today |
+| 17 | GVP licence, NDBC attribution | GVP terms (web.archive.org 2026-07-09): VOTW "falls under (2)", never eligible for copyright; the live site answers 403 + JS challenge | licence "No known copyright restrictions: a work of US Government employees"; citation names the day the service was read (the version is only on the challenged page); NDBC: see 3. Aqueduct: WRI data page "Creative Commons" + open data commitment "CC BY 4.0" captured | terms, database page, the 403, the two WRI pages |
+| 18 | lon 180 / lat 90 cell centres | `longitude=180.05` | `cell_key` folds lon 180 -> -180, lat below 90; the echo keeps 180.0 (the panel matches its answer on it) | Taveuni |
+| 19 | 304 without a current clock | Android (feat/sosforge-android) has no OkHttp Cache and no `/api/place` call yet, but revalidates `/api/events` by hand | `Server-Time` on the 200 and the 304 | TestClient + real uvicorn/curl (lesson 31): 304 at 16:21:56 carried `server-time: 2026-10-27T16:21:56Z` |
+| 20 | IPv6 address = one bucket each | code path | the place budget keyed by `geocode.address_key` (/64; IPv4-mapped -> IPv4) | three clients, two in one /64 |
+
+**Live smoke, :8338, PID 65062 (cwd this worktree, started 17:17:53 local),
+stopped by PID.** Cold = first reports after the restart (index from disk);
+warm = 16:21Z. Warm run, `U` unavailable, `NA` not applicable:
+
+| | Ko Samui | Tokyo | Paris | Lima | Reykjavik | Anchorage | Kathmandu | mid-Pacific |
+|---|---|---|---|---|---|---|---|---|
+| complete | true | true | true | true | true | true | true | true |
+| ok / U / NA | 20/2/0 | 20/2/0 | 17/1/4 | 20/2/0 | 20/2/0 (2nd read) | 21/1/0 | 17/1/4 | 15/3/4 |
+| `fire.danger` days | low low low | low low low | U masked | moderate high high | low low low | low low low | low moderate low | NA at_sea |
+| = 101 px point reference | yes | yes | masked at the point | yes | yes | yes | yes | -- |
+| `sea.level` window mean | +1.02 | +0.29 | NA | +0.38 | -0.40 | +0.18 | NA | +0.71 |
+| `water_stress.raw` | 0.491 | 0.300 | 0.133 | 1.678 | U masked | 0.059 | 0.281 | NA |
+
+Anchorage buoy: APMA2, owner "Marine Exchange of Alaska" (US), attribution
+"Observations of station APMA2, owned by Marine Exchange of Alaska, relayed
+by NOAA's National Data Buoy Center". `alerts_now` as_of = the newest source
+poll (1-4 s before `server_time`), not stale. Cold: `complete: false` at all
+8 (budget on the bucket and NCEI, FIRMS `warming`), as before. Reykjavik's
+first warm read had `history.tsunamis` `timeout` ("no connection to
+www.ngdc.noaa.gov within 5 s"), the next one 10-09 17:56: NCEI's state.
+
+Log audit (1062 lines): 21 `/api/place` access lines, all `lat=-&lon=-`; no
+httpx line to a place host with a path or a query; no coordinate of the
+eight places; no traceback, no "never retrieved". Gates: ruff check + format
+(app, tests), mypy app, pytest 1174 passed (1135 before).
+
+**Left for others.** The panel (worktree wf_b765ef57-e77-9, `i18n.ts`
+`place.sea.msl`) still prints "relative to mean sea level, not chart datum"
+whatever `datum` says: it should read the datum ("relative to the global
+mean sea level, not the local mean nor chart datum") and can show the level
+about `window_mean_m`; it can show `at_least` ("200 or more") and the owner.
+`om._last_good` (4096 series, about 20 KB each) is bounded by count only, as
+the history caches were. The geocoder and websocket quotas still key IPv6 by
+the full address. GVP's version number cannot be read by this server; if the
+owner wants it named, it has to come from a page a browser fetches.
+
+## Place report -- integration on round 2 (2026-10-27, integrator)
+
+Branch `feat/sosforge-place-report`, on the round-2 head b1e5bc2 (stacked on
+PR #5). Both workflow branches merged (backend 1e4f054, frontend f450f54);
+conflicts in core/privacy.py imports, tasks/todo.md and frontend/src/i18n.ts
+(both sides kept, 587 keys per language, none duplicated).
+
+- [x] Country table drift: round 2 moved the page's table to 1:10m with holes
+      and the overseas departments; the place backend held the 1:50m copy.
+      Ported (holes, offshore rule `nearest_within_100km`), iso3.json rebuilt
+      from 1:10m plus the six overseas alpha-3. Measured: Maseru LS, Reunion RE
+      (INFORM now says it has no REU score instead of scoring mainland France),
+      Ko Tao TH at sea, the mid-Pacific test point 41 km from Jarvis (UM). The
+      shared points are asserted by pytest AND vitest.
+- [x] M1 (final live check): METAR reads merged across refreshes; "no station"
+      names the window held after a restart. Tests on two real reads 15 min
+      apart (51 stations dropped by the second, all still served).
+- [x] M2: drought asked at the rounded point. Live: Anchorage soil anomaly
+      -2.15 (was 0.25 from the cell centre).
+- [x] Mounted: one button over the map for a searched or clicked place only,
+      opening the report in the climate panel's dialog. Never in Near me
+      (behavioural test with a real fix through useNearMe; the `center`
+      mutant fails it). No /api/place before the button is pressed.
+- [x] tools/responsive.py gains --place and --near. The button's first spots
+      (a row under the scope bar, a pill in it) cost the fold on 3-4 landscape
+      viewports; over the map it costs none.
+- [x] Measured for the VPS: AVX2 present (EPYC Milan); IBTrACS index build
+      peak RSS 337 MB for 6.4 s (720 997 rows, 22.7 MB index), on a host with
+      617 MB available. Watch `free -m` during the first ingest at deploy.
+- [ ] Round-2 regression found by --near: Near me at a granted position (what
+      real visitors get) shows NO event above the fold on 280x653, 320x568,
+      360x640, 375x667 and 568x320, where production shows 1 to 4. Place mode
+      fails the same five. Fix in progress (workflow, on the round-2 branch so
+      PR #5 carries it).
+- [ ] Adversarial review of this branch's own commits, then PR.
+- [x] Review (geo): the coastline is now 1:10m, the country table's scale
+      (branch place-fix-geo). Islands 1:10m draws were land "inland" 71 to
+      957 km from the ocean (Lampedusa 137.1, Rodrigues 592.1, Wake 903.3);
+      now 0.0 to 22.6 km, sea_gate true for all 15 of the review's points,
+      Paris 149 / Kathmandu 642 still inland. Live: Lampedusa's waves, level
+      and SST served (cells 5.2 / 5.2 / 3.6 km), Paris "149 km away".
+      1.91 MB table, 383 163 segments; preload 150 ms (80), the coastline
+      keeps 12.3 MB and peaks at 20.6 (tracemalloc; 1.9 / 4.2 at 1:50m);
+      coast_km p50 0.69 ms, p95 1.68 (a latitude band, exact). Clipperton
+      CP and Bouvet BV have their own codes (no France or Norway warnings,
+      INFORM no_coverage); the country build was proven byte-reproducible
+      first (natural-earth-vector ca96624, shapely 2.1.2). Known limit: Hans
+      Island's Danish half is a MINOR island the coastline omits (16.8 km,
+      gate still true).
+- [ ] Known limit: the Chrome-overlap test of the responsive tool failed
+      once under load (passes alone and in two full runs).
+
+## Place report -- weather_now fixes from the review (2026-10-27, branch place-fix-weather)
+
+Two confirmed findings in `backend/app/place/weather.py`. Plan, written before
+touching `app/main.py` (critical file):
+
+- [x] A correction wins: `merge_metar` kept the held original over the
+      issuer's same-time COR (strict `>`). The report from the NEWER file
+      wins a same-time tie (an older CDN copy read later does not bring the
+      original back). Test on the real pair: ETAR at 17:40Z serves the COR
+      (10 km, VFR), SAZG has only SCT025.
+- [x] An honest `since`: it was the oldest row of the first file, but the
+      file is not a window by observation time (KOYE's 17:10Z report was
+      listed at 17:24Z and gone at 17:39Z while 16:30Z rows stayed). The
+      cover now starts at the first read's own time (the file's
+      Last-Modified, never later than the read), and stays unbroken only
+      while consecutive reads are closer than a report can stay listed
+      (`METAR_MAX_GAP` 5.5 min, from one-minute captures); a wider gap starts
+      over from the fresh file alone. Under an hour of cover no window is
+      named ("No station within 50 km is in the latest reports.", new
+      variant `no_station:km` in five languages; a variant is now the one
+      naming the most parameters, whatever the table order); from an hour,
+      "since HH:MM UTC" rounded UP to the minute; from 3 h, "in the last 3
+      hours".
+- [x] A background read of the cache file, so the cover does not depend on
+      visitors: `place.start(enabled)` spawns (fetch.spawn) one loop that
+      reads the file through the same cache entry (single flight shared
+      with reports, no client token) each time its copy expires, 60 s after
+      a failure. `main.py` lifespan extends its task list with it, cancelled
+      at shutdown like the others; nothing starts when `enable_place` is
+      off. Measured, the 5 minutes first planned were too slow: every 3 min
+      (TTL 180 s, 480 GETs of about 260 KB a day).
+
+**Measured** (58 one-minute reads of the file, 18:21-19:20Z, SOSForge UA):
+79 reports were seen arrive and then leave with no newer one of their
+station. The shortest stayed 6.9 to 10 min: KOYE's 18:30Z (listed
+18:31-18:38Z) and its 18:50Z and 19:10Z, KW63's 18:35Z and 18:55Z (both
+report every 20 min). Simulated cadences over the series: read every 10 min
+(the gap first proposed in the review) misses KOYE twice in the hour; every
+3 min (files 2.8 to 4.1 min apart) misses none of those. What no cadence
+under one minute catches: two late copies listed one or two files and
+superseded within 6 min (SVMI's 18:00Z, listed only at 18:54Z, 54 min
+late; MSSS's 18:50Z at 18:57-18:58Z), and a report missing from ONE file and
+back in the next (KHTH's 18:35Z at 18:40Z, PAAD's 19:15Z at 19:18Z): the
+next read or report catches up. Every gap seen between files was 0.8 to
+2.1 min; one capture failed (RemoteDisconnected at 18:30:55Z).
+
+Live: the real refresher outside the app read at 18:41, 18:46, 18:51Z
+(5 min TTL, before the change to 3) and kept the cover from 18:40:10 with
+5123, 5129, 5133 stations; at KOYE it said "No station within 50 km is in
+the latest reports." for 10 minutes, then served KOYE 18:50Z. The API
+itself (port 8359, scratch data dir, ash source off so its 180 s SIGMET poll
+could not be mistaken for it) read aviationweather.gov at boot and then
+every 3:03 and 3:06 with no request at all, and stopped cleanly.
+
+Fixtures: two of those reads 3 min apart (18:37:06Z and 18:40:10Z by
+Last-Modified) are now `awc_metars_cache_global_chain_a/_b` with sidecars
+and manifest entries: KOYE's 18:30Z in the first, gone from the second, no
+other station within 50 km (KPBM 61 km).
+
+Left: a report listed for less than a read period (the late copies, the
+one-file gaps above) can still be missed for one period; the window message
+stays a measured claim, not a guarantee. The frontend fixtures captured
+before this change still show the old sentence (verbatim captures, left as
+they are).
+
+### Integration review fixes merged (2026-10-27)
+
+- [x] place-fix-geo (1:10m coastline, Clipperton CP, Bouvet BV), place-fix-weather
+      (a COR wins its tie, `since` from the reads, METAR refresh every 3 min),
+      place-fix-web (icon-only label when it would wrap, the place flight padded
+      under the button even when it mounts late, the button only where
+      /api/version lists "place"). Each accepted by an adversarial verifier
+      (web after a second pass). Merged tree: pytest 1282, vitest 553, tsc,
+      mypy, ruff, build in 5 languages.
+- [x] The verifier's open note on Bouvet, measured instead of faked: 0 of the 89
+      live MET Norway warnings (feeds-norway, 2026-10-27) lack a position, all
+      carry polygons, so no unplaced NO warning exists to count there today; the
+      BV code itself is asserted in the shared country points.
+
+- [ ] Native review (ja): the long tsunami counter label 「津波警報」 names one tier
+      (warning) for a counter of every bulletin; the phone's short label is now
+      「津波情報」, JMA's umbrella term (2026-10-27, integrator).
+
+## Place report -- INFORM drops close requests (plan, 2026-10-28, branch fix-inform-spacing)
+
+Production, 2026-10-28 04:48Z: the F5 in front of drmkc.jrc.ec.europa.eu
+answers a request and then closes the connection without a response for the
+requests that follow it too closely; a cold report fires WorkflowGroups,
+GetByWorkflowGroup and Countries/Scores back to back, the immediate fresh
+retry is dropped too, and `risk.country` reads "the source cannot be
+reached" for the first countries asked after a start. No critical file is
+touched (main.py, core/config.py, docker-compose.yml, deploy/nginx.conf
+unchanged: the keeper starts from `place.start`, which the lifespan already
+calls).
+
+- [x] Reproduce from the Mac (a few spaced requests, SOSForge UA) and with
+      the 8111e5a code path itself.
+- [x] `place/fetch.py`, generally: `Host.spacing` (quiet seconds between the
+      END of one request to the host and the START of the next, every
+      attempt included; a spaced host takes one request at a time) and
+      `Host.retry_pause` (the quiet after a failed attempt, at least
+      `spacing`). The retry waits that quiet only when it still leaves a
+      usable attempt inside the host timeout; the first attempt leaves room
+      for pause + retry. Hosts without them behave exactly as before.
+- [x] INFORM's policy: spacing and pause chosen from the measurement, and the
+      pause sized so that a dropped first attempt + pause + answer fits the
+      8 s report budget (unchanged).
+- [x] `place/risk.py`: the release (WorkflowGroups + the newest published
+      group) read at startup and refreshed every 12 h in the background
+      (`keep_inform_release`, spawned by `place.start`), through a forced
+      `fetch.refresh` that keeps serving the current copy, so a report for
+      a new country costs one INFORM request. No special case in the report
+      path: build_country reads the same cache entries.
+- [x] Tests with a fake F5 (drops a request closer than N s to the previous
+      one's end): a cold report after the warm-up gets risk.country ok
+      inside the real 8 s budget; two reports at once keep the interval; the
+      retry waits the pause; a pause that does not fit the host timeout is
+      not taken; other hosts (and their retries) are not slowed. Each fix
+      test fails on 8111e5a.
+
+### Review -- INFORM spacing (2026-10-28, fix-inform-spacing)
+
+**Measured from the Mac** (SOSForge UA, about 45 requests to INFORM in 30
+min, spaced except inside the repro runs):
+
+- one shared httpx client (keep-alive + cookie jar, as `fetch.py` uses): the
+  second read 0 s after the first answer -> `ReadError` (0.40 s), and the
+  third (a new connection carrying the cookies) -> `ReadError` too;
+- same session 1.0 s after the answer: dropped; 2.0 s, 3.0 s (reused
+  connection) and 8.0 s (new connection): answered;
+- new connection WITH the cookies 0 s after: dropped; 1.0 s after: answered;
+- new client, no cookie: answered back to back (3 of 3), and at 2 s and 5 s.
+  From the Mac the front end keys on the session; from the VPS (production
+  note) even new connections back to back were dropped. The VPS threshold
+  somewhere between 0 and 10 s could not be measured from here (no ssh).
+- **the 8111e5a code path itself**, cold, Thailand + Italy + Mauritius at
+  once: WorkflowGroups 200, GetByWorkflowGroup `ReadError`, its immediate
+  fresh retry `ReadError` -> all three `upstream_unreachable: ReadError from
+  drmkc.jrc.ec.europa.eu` (the production symptom, reproduced).
+- **the fixed code**, cold, the same three: 5 requests 3.0 s apart, none
+  dropped, all three ok -- but Thailand at 8.37 s, past the budget: hence
+  the warm-up.
+- **the fixed code**, warm-up then the three at once 4 s later: one request
+  per country (0.45 to 0.47 s each); Thailand ok 0.46 s after its report
+  started, Italy 3.92 s, Mauritius 7.36 s (all inside 8 s), none dropped.
+- **a real drop, forced** (spacing 0 in the measurement script only, the
+  pause kept): GetByWorkflowGroup dropped (0.40 s), fresh retry 5.0 s later
+  200; Scores THA dropped (1.25 s), fresh retry 5.0 s later 200: 1.25 + 5.0
+  + 1.30 = 7.55 s, inside the budget. The immediate retry of 8111e5a was
+  dropped; the paused one passed 2 of 2.
+- answers: 0.4 to 1.5 s, and one Scores (ITA, curl) took 8.3 s.
+
+**Changed:**
+
+- `place/fetch.py`: `Host.spacing` (quiet between the END of a request to
+  the host and the START of the next, every attempt counted) and
+  `Host.retry_pause` (the quiet after a failed attempt). A spaced host takes
+  one request at a time (`__post_init__` refuses otherwise); the quiet is
+  waited inside the slot wait (bounded by the host timeout, `busy` after
+  it), and before a retry only when at least `MIN_ATTEMPT_S` (1 s, the old
+  literal) still follows it. The first attempt leaves room for pause + retry
+  (`(remaining - pause) * 2/3`, unchanged for every unspaced host).
+  `fetch.refresh()`: a forced background read that keeps serving the copy.
+- INFORM: `Host(20.0, concurrency=1, per_minute=20, retries=1,
+  fresh_retry=True, spacing=3.0, retry_pause=5.0)`. Timeout 15 -> 20 s so
+  the first attempt keeps its 10 s (the 8.3 s answer) and the retry its 5 s.
+- `place/risk.py`: `keep_inform_release()` (spawned by `place.start`, so no
+  critical file is touched) reads the release at startup and every 12 h
+  through `fetch.refresh`; copies live 24 h, so a refresh lands while the
+  last one serves. After a failure: 1 min, doubling to 30 min, with an INFO
+  line (host-only reason). `build_country` reads the same entries through
+  the same `_release()` loop: no special case.
+- Tests (`test_place_inform_spacing.py`, a fake F5 that drops a request
+  closer than N s to the previous end): the warm report pays one request
+  inside the real 8 s budget (real policy); the policy arithmetic against
+  the measurements; two cold reports at once keep the interval and none is
+  dropped; a drop is retried after the pause; a pause leaving no usable
+  attempt is not taken; other hosts and their retries are not slowed; a
+  failed refresh keeps the copy. All 7 fail on 8111e5a (6 on what they
+  observe, the refresh one on the missing function) and pass after.
+  Italy's Scores captured verbatim (sidecar + manifest). The Bouvet test
+  switches the quiet off (it is about the country code; 6 s with it).
+- Gates: ruff, ruff format, mypy app, pytest 1289 passed.
+
+**Left:** the VPS threshold is unknown (3 s comes from the Mac); if
+production still shows drops, `spacing` is one number. A third or fourth new
+country asked in the same seconds still goes past the budget (`budget`,
+`complete: false`, the panel asks again 5 s later and finds it cached). The
+lifespan test in `test_audit5_security.py` runs the real lifespan, so the
+keeper now sends one real WorkflowGroups GET per suite run, next to the
+source and METAR reads that test already makes.
+
+## IBTrACS ingest memory (2026-10-28, branch fix-ibtracs-ingest-memory) -- plan (critical file docker-compose.yml)
+
+Why: `cyclones.build_index` (the 333 MB IBTrACS ALL CSV, 720 997 rows,
+13 339 storms) peaks at about 360 MiB RSS in its child. The VPS has 600-700 MB
+available, swap 3.2 of 6 GB used, and the api service has no memory limit: the
+peak lands in the neighbours' swap, every time NCEI publishes a new file.
+
+- [x] Measure 8111e5a first: `/usr/bin/time -l`, three runs, same CSV
+      (scratch `ibtmem/ibtracs.ALL.csv`, Last-Modified 2026-10-27 09:03:14),
+      and the sha256 of the index it writes.
+- [x] Cut the build's peak without changing a byte of its output: the parse
+      keeps typed buffers (`array.array`) instead of one Python object per
+      value, and the 1-degree segment grid is enumerated by numpy in the SAME
+      order (segment, then latitude, then longitude) before the same stable
+      argsort, instead of five Python lists of 707k ints plus two lists of
+      cells all alive at once. Proof: the index sha256 equal to 8111e5a's
+      for the same CSV, and the peak before/after, three runs each.
+- [x] The build process: one fresh `python -m app.ibtracs_index` per build
+      (asyncio subprocess) instead of a `ProcessPoolExecutor` worker, because
+      (a) the pool worker unpickles `app.place.cyclones`, so it imports the
+      whole `app.place` package (measure the import cost), (b) it stays
+      alive, idle, for the life of the API after its first build, and
+      (c) once a worker is killed (what the OOM killer does) the pool is
+      BROKEN for good: every later ingest fails at once with
+      BrokenProcessPool until a restart. The child raises its own
+      `oom_score_adj` to 1000 (no privilege needed to raise it), so inside a
+      cgroup the kernel kills IT before the API whatever their sizes.
+- [x] A killed or out-of-memory build says so: a new unavailable code
+      `build_failed` (the 5 languages of `place/messages.py`) instead of
+      `upstream_parse`, whose sentence blames the source; the reason names
+      the signal. The 10 min -> 6 h backoff and the 24 h check are unchanged.
+- [x] docker-compose.yml (critical): `mem_limit` on `api`, sized from the
+      measurements (steady API, the place caches' byte bounds, the loaded
+      index twice during a swap, the new ingest peak) with the reasoning in a
+      comment, plus `memswap_limit` equal to it so the container cannot spill
+      into the host swap either. Nothing on `web`.
+- [x] Tests that FAIL on 8111e5a: the index is byte-identical to a pinned
+      digest of the fixture build; a real build child SIGKILLed mid-build
+      (blocked on a FIFO, so the kill is deterministic) leaves the API
+      serving, history.cyclones saying why, the backoff set, and the next
+      attempt really runs a new child.
+
+### IBTrACS ingest memory -- review (2026-10-28)
+
+**Measured** (this Mac, `/usr/bin/time -l`, the 333 131 682-byte ALL file of
+2026-10-27, Last-Modified 09:03:14, one build at a time):
+
+| build | peak RSS, three runs | wall | index sha256 |
+|---|---|---|---|
+| 8111e5a, as its pool worker imports it | 359.8 / 361.9 / 363.4 MiB | 5.3 s | 778d2798...bce19 |
+| branch, new algorithm with the `app.place` imports | 97.9 MiB (one run) | 5.7 s | 778d2798...bce19 |
+| branch, as the child runs it (`app.ibtracs_index`) | 77.7 / 83.5 / 86.4 MiB | 5.5-6.2 s | 778d2798...bce19 |
+
+The import alone: `app.place.cyclones` 48.9 MiB, `app.ibtracs_index` 27.7.
+Where the old peak was (tracemalloc): the grid's Python lists; then, once
+vectorized whole, its int64 temporaries (65 MiB): hence the chunked two-pass
+counting sort. `CHUNK = 1 << 16` peaked about 12 MiB higher than `1 << 14`.
+
+**Live, the real API** (port 8361, scratch data dir, PIDs 55060 then 56673,
+each stopped by its PID): a place report started the first ingest, NCEI
+answered 304 to the kept file's Last-Modified, `python -m app.ibtracs_index`
+ran 5.6 s (74.6 MiB sampled), the index it wrote has the sha256 above and
+history.cyclones served 44 storms at Ko Samui (GAY 1989 first). Second run:
+the build process SIGKILLed by its PID after 2.0 s; the API stayed up
+(`/healthz` ok), the next report answered 200 with all 22 blocks and
+history.cyclones `build_failed` ("killed by SIGKILL (signal 9) before it
+finished ..."), French message; the kept CSV stayed, a third report started
+no build (backoff), no build process left behind.
+
+**On 8111e5a** (its tests + this branch's new test file, run against its
+own `app`): the killed worker gave `upstream_parse` "BrokenProcessPool
+building IBTrACS"; a scratch probe then retried with a good CSV: the same
+BrokenProcessPool, no process started, no index. The new tests fail there
+(per-row cost 304 B against < 160; `upstream_parse` != `build_failed`; no
+`mem_limit`), the byte-identity test passes there by design.
+
+**OOM choice inside a cgroup** (mm/oom_kill.c): `oom_badness` = RSS + swap
+entries + page tables, plus `oom_score_adj * totalpages / 1000`, totalpages
+being the cgroup's limit on a memcg OOM; the highest is killed, only tasks
+of that cgroup are candidates, `memory.oom.group` is 0 under Docker so only
+that task dies. The child writes 1000 to `/proc/self/oom_score_adj` before
+any work (raising needs no privilege): first victim whatever the sizes. Its
+death is `build_failed`, the 10 min -> 6 h backoff without an index, the
+24 h check with one; nothing restarts the API.
+
+Left, to check at deploy (no ssh from here):
+- [ ] `docker inspect` shows Memory = MemorySwap = 671088640 on the api
+      container, and the host kernel accounts swap (cgroup v2
+      `memory.swap.max` present); without it `memswap_limit` is ignored with
+      a warning and only RAM is capped.
+- [ ] During the next real ingest on the VPS: `cat /proc/<child>/oom_score_adj`
+      is 1000 (asserted in CI on Linux; macOS has no /proc), and the peak
+      RSS of the child under glibc (budgeted 100 MiB for 78-87 here).
+- [ ] The steady 220-290 MB is the production figure handed to this lane,
+      not re-measured here (the local API sat at 110-240 MiB during reports).
+- [ ] Native review (es, ja, id) of the new `build_failed` sentence.
+- [ ] `busy` still says "The source is busy" for "less than 1 GB free in the
+      data directory": the same misattribution, left as it was.
+
+## UI leftovers of the fold fix (fix-ui-leftovers, from 8111e5a, 2026-10-28)
+
+Plan (no critical file touched: styles.css, tests, tools/responsive.py):
+
+- [x] 1. Forced colours: ONE forced-colors focus block at the end of
+      styles.css -- an important 2 px Highlight outline on `:focus-visible`
+      (exclusions in `:where()`: the search input and the language select,
+      whose frames carry the ring, and the dialog containers, which show no
+      ring in the normal theme either), the two frames, the inset rings kept
+      inside, HighlightText on the pressed (Highlight) segment. Checked in
+      Chrome with forced-colors emulated, every focusable kind, pixels
+      changed around each one, before and after; normal theme unchanged.
+- [x] 2. Map credit: on the phone layout, MapLibre's compact attribution
+      sits beside the zoom column (margin-right 64 px = 10 + 44 + 10),
+      scoped under `.map`; the place report's button keeps the top-left.
+      tools/responsive.py gains a map controls check (credit over a zoom
+      button or the report button, as shown and toggled by a tap).
+- [x] 3. 568x320 scoped: measure; change only if the first event keeps
+      >= 67 px and nothing moves on the other 29 viewports, else document.
+- [x] 4. Tests that fail on 8111e5a: forcedFocus.test.ts, mapCredit.test.ts,
+      test_responsive_tool.py (map credit verdict). Gates. Review below.
+
+### Review -- UI leftovers (fix-ui-leftovers, 2026-10-28)
+
+Measured against this worktree's Vite (:5361) proxied READ-ONLY to
+production (GET /api, the /ws subscription), one headless Chrome at a time,
+en, Near me at 48.85,2.35, place "Ko Samui". Layout: the integrator's
+tools/responsive.py (place-int) measure() + verdict(), with probes added to
+its MEASURE (first event, every block above the feed, the scope bar's parts,
+the map controls), all 30 viewports x World / Near me / place, before (the
+8111e5a stylesheet) and after.
+
+**1. Focus in forced colours (fixed).** Chrome, `Emulation.setEmulatedMedia`
+forced-colors: active, a real Tab key then focus(), pixels changed in a clip
+around each target (focused vs focus moved away), 26 targets: buttons
+(header, Filters, footer tool, place clear, scope counts, zoom in / out,
+place report), links (footer, event panel, place report), the search input
+(its frame), the language select (its pill), the pressed and unpressed
+segments, a feed row, the sources strip, the map canvas, MapLibre's
+attribution summary, the filter sheet's close / checkbox / chip, the event
+panel's close, the place report's close / "more" and its dialog.
+
+| forced colours | 320x568 | 568x320 | 1280x720 | 1280x720 light |
+|---|---|---|---|---|
+| targets with a ring, before | 1 of 26 | 1 of 26 | 1 of 26 | 1 of 19 |
+| targets with a ring, after | 25 of 26 | 25 of 26 | 25 of 26 | 19 of 19 |
+
+Before, every button, link, segment, row, map control and dialog control
+changed 0 px; the input 20 px (its text caret, forced too); the only ring
+was the pressed segment's own box-shadow, which survives because the block
+opts it out (`forced-color-adjust: none`). After: 196 to 220 px (the 24 px
+attribution summary) to 5152 px (the map canvas at 1280), e.g. zoom-out
+401, the place report button 1375, the place clear 600, the pressed segment
+648 (HighlightText ring inside the Highlight segment). The one target
+without a ring is the place report's dialog container, deliberately, as in
+the normal theme. Normal theme, 320x568 and 1280x720: 26 of 26 targets
+identical before / after (computed outline, box-shadow, changed pixels).
+Not reachable today: an event panel `summary` (no event with a description
+in the first 15 rows) and the climate `summary` (no failed source); the
+summary kind is measured on MapLibre's. The build keeps the rules
+(minified CSS checked).
+
+**2. The map's credit (fixed).** Before, on 8 of 30 viewports, a tap on
+zoom-out could land on the credit: closed, 576 px^2 and 2 of 9 tap points
+(568x320, both text scales; 96 px^2 at 932x430); open (by itself on a map
+640 px wide: 667x375, 844x390, or by a tap), 1056 px^2 and 3 of 9, and at
+932x430 176 px^2 and 2 of 9 (corrected by the verifier's re-measure);
+open on 280x653 and 320x568 (the strip wraps to two lines), 572 px^2 and 3
+of 9. After: 0 px^2 in both states on all 90 runs, 9 of 9 taps land, the
+place report's button never covered (0 px^2, both states). Same page, same
+data (CSSOM A/B, 90 runs): deleting this branch's 6 rules moves only the
+credit's own elements (its container, details, summary, text and 3 links,
+54 px) on the 17 phone-layout viewports, nothing on the other 13, and no
+other element anywhere. The two-run comparison does show other moves, all
+live data (the vital banner went from two lines to one between the runs).
+
+**3. 568x320 scoped (documented, not changed).** Unchanged before / after:
+Near me first event 238 / 82 px visible, the second count at 312-328 (8 of
+16 px above the fold); place 298 / 22 (today "Nothing within 1000 km of Ko
+Samui" adds a 60 px intro), the clear button 297-341 (23 of 44), the second
+count 311-343 (9 of 32). Why not: the scope bar's column starts at y 238
+under the full-width tools row and has 82 px above the fold; it holds the
+44 px switch row, then a second row of 44 px targets (the counts control,
+and the clear button in place mode): 4 + 44 + 4 + 44 + 4 = 100 > 82, and
+no target goes under 44 px. The clear button in the switch row needs 206 +
+6 + 44 = 256 px of a 245 px column, and the counts would still be a second
+row. Moving the bar up beside the tools is the World layout, measured at
+286 / 34 px for the first event (< 67). A wider column or a smaller map
+would change 568x320 at 200 % text too (same media), or put the place
+under the report button. Needs the DOM change the recheck named (the watch
+line out of `.filters`), not CSS.
+
+Tests failing on 8111e5a, passing after: forcedFocus.test.ts 6 of 6
+(fail), mapCredit.test.ts 2 of 4 (fail; the other 2 are guards: MapLibre's
+own margins, every `.maplibregl-*` override under `.map`),
+test_responsive_tool.py `test_the_map_credit_must_not_lie_on_the_map_controls`
+(fails against 8111e5a's tool). tools/responsive.py with the new check on
+the 8111e5a stylesheet: 8 of 13 viewports FAIL on the credit; after: World
+30/30, Near me 30/30, place 29/30.
+
+Found on the way, not fixed (out of scope):
+- [ ] normal theme: a focused map canvas shows NO ring (0 px at 320x568 and
+      1280x720, before and after): THE ring is a box-shadow and MapLibre's
+      container clips it. Forced colours now draw one inside; the normal
+      theme needs `--ring-inset` on `.map .maplibregl-canvas:focus-visible`.
+- [ ] place mode, Pixel Fold open landscape (841x673): no event above the
+      fold when the place has nothing within reach (scope bar 177 px + the
+      61 px intro, first event at 722), identical before / after; World and
+      Near me pass there.
+
+## Follow-ups integration (2026-10-28, branch followups-2026-10-28, integrator)
+
+Merged on origin/main 8111e5a: fix-inform-spacing (08ffe43),
+fix-ibtracs-ingest-memory (a4e30f5, 5f1d654), fix-ui-leftovers (f198de3,
+70f9007, 3bd8c3b). The only conflicts were the three appended todo
+sections, all kept. Each branch was accepted by its own adversarial
+verifier; their low notes, handled here:
+
+- [x] A build process that dies before main() (an import, the
+      interpreter, its cwd) exited 1 with no JSON line and read as
+      `upstream_parse`, blaming IBTrACS for our side: now `build_failed`,
+      "exited with status N before reading the file". Test kills the
+      mutant (upstream_parse without the fix).
+- [x] The compose sizing comment claimed "every worst case at once": it
+      now says which parts are byte-bounded and names what is outside the
+      sum (entry-bounded caches, websocket queues, socket memory, the
+      healthcheck), covered by the 84 MiB margin. Comment only.
+- [x] tools/responsive.py: a run where the map credit had no text yet
+      passed that check without judging it; the line now says "map credit
+      NOT judged".
+- [x] The UI review's 932x430 open-credit numbers corrected (176 px^2, 2
+      of 9, from the verifier's re-measure).
+- [ ] Normal theme: a keyboard-focused map canvas shows no ring (the map
+      clips the outer box-shadow, and an inset shadow paints under a
+      canvas). Fix is an outline with a negative offset; it needs one
+      measured Chrome run, not taken today (Mac swap 1.1 GB free).
+- [ ] Japanese, place mode, 280x653: no event above the fold (same on
+      8111e5a and this branch).
+- [ ] 568x320 Near me / place: the second count straddles the fold; needs
+      the watch line out of `.filters` (a DOM change).
+- [ ] main.py's comment at `place.start` names only the METAR file (critical
+      file, left).
+
+Gates on the merged tree: ruff check + format (153 files), mypy (71 files),
+pytest 1294 passed (3 Chrome-launching responsive tests deselected for the
+one-Chrome rule on a memory-short host; CI runs them), tsc, vitest 577/577,
+build with 5 languages prerendered.
+
+Deploy checklist (from the branch reviews):
+- [ ] `docker inspect sosforge-api-1`: Memory = MemorySwap = 671088640, and
+      cgroup v2 `memory.swap.max` exists (else memswap is ignored).
+- [ ] risk.country ok for the first new countries after the restart (the
+      INFORM keeper warms the release; raise `spacing` if the VPS drops).
+- [ ] At the next real IBTrACS ingest: the child's oom_score_adj = 1000 and
+      its peak RSS under glibc (budgeted 100 MiB).
+
+## CI hang: a shutdown cancel anyio swallows (2026-10-28, branch ci-hang-fix)
+
+The backend job hung 5 h 25 min in `pytest tests -q` (tests 145..216, the
+only `with TestClient(app)` is test 187, test_audit5_security.py:110).
+Confirmed offline and deterministically on macOS and in python:3.12-slim:
+the lifespan shutdown (`backend/app/main.py`, critical file) cancels each
+task ONCE, then `gather`s with no timeout. anyio 4.15.1 (under httpx) loses
+that cancel when it lands in the loop step where `connect_tcp`'s winning
+attempt cancels its own task group: the host wakes with ONE CancelledError,
+anyio's message, and `CancelScope.__exit__` swallows it as its own
+(`cancelling()` stays at 1). The source keeps polling, `gather` never
+returns. Lose order 10/10 hung on this branch, 10/10 on origin/main 8111e5a,
+3/3 under uvicorn + SIGTERM (still running 30 s later); keep order 0/10.
+4.15.1 is the latest anyio: no upgrade fixes it.
+
+Plan:
+- [x] `main.py` lifespan: re-cancel what is still running, at most 10
+      rounds of 0.5 s (5 s, under Docker's 10 s stop grace), log what
+      survives, retrieve the exceptions `gather(return_exceptions=True)`
+      used to retrieve. Every lifespan task, whatever loop it runs.
+- [x] Regression test: the real lifespan, one source whose poll has the
+      shape of `connect_tcp` (a task group the winning attempt cancels),
+      driven into the lose order; bounded by `asyncio.timeout`, so the
+      unfixed code FAILS instead of hanging. Run it against the unfixed
+      tree to show the failure.
+- [x] Gates: ruff check + format, mypy, pytest; the confirm step's
+      deterministic repro (detgate, test 187) against the fixed tree in
+      the python:3.12-slim container.
+
+Left out (not the root cause): test 187 without the lifespan (stops ~35
+real upstream requests per CI run); a total deadline on the USGS backfill
+(a trickling body holds startup, reproduced 2/2 for 90 s).
+
+Review (b9b4eae). `tests/test_lifespan_shutdown.py`, whose single
+`sleep(0)` puts the attempt's scope cancel one callback before the
+lifespan's cancel loop:
+- unfixed (1e28c1c + the test): 10/10 FAILED on macOS and 5/5 in the
+  container (python 3.12.15, anyio 4.15.1, --network none), each at the
+  3.0 s bound, "cancel lost [1], 1 poll(s)"; the same test without the
+  `sleep(0)` (keep order) passes on it, shutdown 0.0 s.
+- fixed: 10/10 passed on macOS and 5/5 in the container, call 0.50-0.51 s
+  (one re-cancel round).
+Confirm step's detgate (test 187, real lifespan, 34 completed connects
+held), container, fixed tree: lose 5/5 OK in 0.504-0.511 s, keep 5/5 OK in
+0.005-0.011 s; unfixed control lose 1/1 HUNG (34 pending, cancelling()=1).
+uvicorn + SIGTERM: fixed lose 3/3 exit in 0.65-0.67 s with "Application
+shutdown complete", keep 0.19 s; unfixed lose still running at 30 s, no
+shutdown line. No "still running" warning in any fixed run.
+Gates: ruff check + format (154 files), mypy (71 files), pytest 1295
+passed in 44.06 s (3 Chrome tests deselected). That suite run is the only
+real-network run (test 187 still runs the real lifespan).
+Cost: a task that needs more than 0.5 s to unwind after its cancel is
+cancelled again; the only awaited cleanup found is the context exits
+(httpx `aclose`, the EMSC websocket close, `close_timeout=5`), so a slow
+websocket close handshake can be cut short at shutdown.
+
+## USGS backfill: a total deadline (plan, 2026-10-28, integrator; critical file app/sources/usgs.py)
+
+Why: the hang hunt (scratchpad followups/hang/confirm) reproduced a second
+way to block: the startup backfill's `httpx.AsyncClient(timeout=30.0)`
+bounds each READ, not the request, so a body trickling one byte every 2 s
+held the lifespan's startup for good (2/2 runs, 90 s+). In production
+uvicorn binds no socket before startup ends: the API stays down while it
+lasts.
+
+- [x] `backfill()`: the GET under `asyncio.timeout(BACKFILL_DEADLINE_S)`
+      (60 s; the day feed is well under 1 MB). A timeout raises
+      TimeoutError with a message naming the deadline, which main.py's
+      existing `except Exception` logs as "backfill failed (...), cold
+      start" and the API starts on the journal alone. No field touched.
+- [x] Test: a loopback server sends 200 headers then one byte every 0.2 s;
+      with the deadline patched to 1 s, backfill raises within 2 s. On the
+      unfixed code it must fail, bounded by an outer timeout, not hang.
+
+Done: with the constant present but no deadline around the GET, the test
+fails at its 5 s outer bound (the GET still waiting); on the parent tree
+it fails at once on the missing constant; on the fix it passes in 1.0 s.
+A second test serves the real day feed (verbatim capture of 2026-10-28,
+207 features) and checks all 207 are emitted oldest first: the success
+path had no test once the raw-payload test stopped entering the lifespan.
+
+Review of these integrator edits (two verifiers): the USGS deadline
+accepted; the coverage lens refuted two claims, both fixed here:
+- [x] "CI makes no network calls" was false: test_drill_guards spawns
+      `tools/drill.py serve`, which kept climate.run() and the place
+      keepers real (27 lookups to 6 hosts per suite run). Without
+      `--with-sources` the drill now switches those off too.
+- [x] The anyio race test's skip could hide a regression (two awaits
+      before the cancel made it skip on the unfixed code). On the measured
+      anyio (4.15.1) an unplayed race now FAILS; and a second test, whose
+      source loses its first cancel by itself (no anyio), proves the
+      re-cancel whatever anyio does. Both fail on the unfixed shutdown,
+      including the two-await variant.

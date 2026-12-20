@@ -24,7 +24,7 @@ import { ActiveFilters, FilterSheet, WindowSwitch } from "./components/FilterShe
 import { ScopeBar } from "./components/ScopeBar";
 import { SourcesBar } from "./components/SourcesBar";
 import { GetAppBanner, GetAppLink } from "./components/GetApp";
-import { ClimateButton, OfflineMapButton } from "./components/FooterTools";
+import { ClimateButton, OfflineMapButton, PlaceReportButton } from "./components/FooterTools";
 import {
   NEAR_RADIUS_KM,
   NEAR_ZOOM,
@@ -37,6 +37,7 @@ import {
 import { distanceKm } from "./arrival";
 import { useNearMe } from "./useNearMe";
 import { useCountries } from "./useCountries";
+import { useApiFeature } from "./useApiFeature";
 import { LANGS } from "./i18n";
 import { applyTheme, currentTheme, type Theme } from "./theme";
 import { SEVERITY_META, formatAge, formatClock, kindLabel } from "./format";
@@ -55,12 +56,16 @@ function useServerNow(): number {
   return tick + skew;
 }
 
-function Kpis({ now }: { now: number }) {
+function Kpis({ now, phone }: { now: number; phone: boolean }) {
   const stats = useStore((s) => s.stats);
   const sources = useStore((s) => s.sources);
   const events = useStore((s) => s.events);
   const t = useStore((s) => s.t);
   const loading = useStore((s) => s.snapshotRemaining > 0);
+  // The long labels took 3 lines (89 px) in a 320 px phone's card; the short
+  // ones fit one line in IBM Plex at 13 px (the widest, fr "Alertes
+  // tsunami", is 92.1 px in a 93.7 px card).
+  const label = (key: string) => t(phone ? `${key}.short` : key);
 
   const received = useStore((s) => s.received);
   const connected = useStore((s) => s.connected);
@@ -74,7 +79,7 @@ function Kpis({ now }: { now: number }) {
   return (
     <div className="kpis">
       <div className="kpi">
-        <div className="label">{t("kpi.quakes")}</div>
+        <div className="label">{label("kpi.quakes")}</div>
         <div className="value">{stats?.earthquakes_last_hour ?? "--"}</div>
         <div className="sub">
           {/* the newest quake may still be in a snapshot chunk on its way */}
@@ -88,14 +93,14 @@ function Kpis({ now }: { now: number }) {
         </div>
       </div>
       <div className="kpi">
-        <div className="label">{t("kpi.maxmag")}</div>
+        <div className="label">{label("kpi.maxmag")}</div>
         <div className="value">
           {stats?.max_magnitude_last_hour?.toFixed(1) ?? "--"}
         </div>
         <div className="sub">{t("kpi.maxmag.sub")}</div>
       </div>
       <div className="kpi">
-        <div className="label">{t("kpi.tsunami")}</div>
+        <div className="label">{label("kpi.tsunami")}</div>
         {/* An active tsunami bulletin is said by the extreme glyph AND the
             colour, never the colour alone (it used to be a red number). */}
         <div
@@ -287,6 +292,9 @@ export default function App() {
   // Its countries, found in the page (the position never leaves it): the
   // alerts that carry no position but name one of them belong in this feed.
   const countries = useCountries(center, showing === "place" ? (place?.country ?? null) : null);
+  // The place report only where the API serves it (/api/version lists
+  // "place"): switched off, it answered every opening with a 404.
+  const placeServed = useApiFeature("place", showing === "place" && place !== null);
 
   // The window slides with time, so the list must be recomputed... but not
   // 60 times a minute: we recompute it in 10 s buckets, which is plenty for
@@ -470,8 +478,9 @@ export default function App() {
 
   return (
     // `data-layout` is what tools/responsive.py reads to check that the
-    // components and the stylesheet agree on what a phone is.
-    <div className="app" data-layout={isPhone ? "phone" : "wide"}>
+    // components and the stylesheet agree on what a phone is. `data-scope`
+    // lets a short portrait phone stand the counters down outside World.
+    <div className="app" data-layout={isPhone ? "phone" : "wide"} data-scope={showing}>
       <header className="header">
         <div className="brand">
           {/* The only heading present at all times. Without it a screen-reader
@@ -519,11 +528,26 @@ export default function App() {
 
       {/* Above everything: it is the only element with a deadline. */}
       <ArrivalAlert events={events} now={now} />
-      <Kpis now={now} />
+      <Kpis now={now} phone={isPhone} />
       <Banner events={events} now={now} />
 
       <div className="body">
-        <section className="panel">
+        {/* The place report, ONLY for a place the reader searched or
+            clicked. NEVER with `center`: in Near me `center` is the DEVICE
+            position, and /api/place sends its point to about fifteen third
+            parties, which breaks "your location never leaves your device".
+            Laid over the map, which is centred on that place: any row of
+            its own pushed the first event below the fold on landscape
+            phones (tools/responsive.py --place). First in the DOM, so Tab
+            reaches it before the feed. Only once /api/version lists it. */}
+        {showing === "place" && place && placeServed ? (
+          <div className="map-report">
+            <PlaceReportButton lat={place.lat} lon={place.lon} name={place.name} />
+          </div>
+        ) : null}
+        {/* `panel-scoped`: a state class, read only by the short-screen
+            block of styles.css (the landscape grid of Near me and a place) */}
+        <section className={showing === "world" ? "panel" : "panel panel-scoped"}>
           <GetAppBanner />
           <div className="filters">
             {/* Search first: it is the shortcut to "what is happening OVER
@@ -546,12 +570,6 @@ export default function App() {
             {isPhone ? null : <WindowSwitch />}
           </div>
           <ScopeBar severeElsewhere={severeElsewhere} unlocated={unlocated} />
-          {/* PLACE REPORT SLOT. Another lane builds <PlaceReport lat lon name />
-              (weather, sea, wind, air, risk and history for a place). It
-              mounts HERE, under the scope bar, when the feed is around a
-              point: {center && <PlaceReport lat={center.lat}
-              lon={center.lon} name={centerName} />}. Nothing is rendered
-              until it exists. */}
           <Feed
             events={feedEvents}
             now={now}
