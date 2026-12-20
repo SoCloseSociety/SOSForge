@@ -35,7 +35,24 @@ data class SocketState(
     val query: String = "",
     /** lane B refused our scope: the next sockets go plain, the client filters alone. */
     val refused: String? = null,
-)
+    /** Device time of that refusal, so it can expire ([refusedActive]). */
+    val refusedAt: Long = 0L,
+) {
+    /**
+     * Is the refusal still in force? It EXPIRES after [REFUSE_COOLDOWN_MS].
+     *
+     * Until 0.1.3 `refused` was only ever set, never cleared: not by `closeCurrent`, not by `ended`,
+     * not by `stop`, not by a change of server -- while `_version` did reset. So ONE transient refusal
+     * degraded the socket to zones-only for the whole process lifetime: no `min_severity`, no `kinds`,
+     * no `unplaced`, no chunking, no lite tick, until the app was killed. A cooldown costs at most one
+     * refused handshake every ten minutes and heals by itself when the server starts accepting again.
+     */
+    fun refusedActive(now: Long): Boolean = refused != null && now - refusedAt < REFUSE_COOLDOWN_MS
+
+    companion object {
+        const val REFUSE_COOLDOWN_MS = 10 * 60_000L
+    }
+}
 
 /**
  * The websocket (frontend/src/live.ts, ported): ONE current socket only. Every callback carries the
@@ -210,17 +227,36 @@ class LiveClient(
             if (messages.isEmpty()) continue
             // Success is a MESSAGE received: only now are the backoff and "busy" reset.
             val refused = messages.map { it.message }.filterIsInstance<ServerMessage.Refused>().firstOrNull()
+            // A snapshot on a socket that CARRIED the options is the server accepting them: the
+            // refusal is over, and the next URL may ask for everything again.
+            val accepted = refused == null && messages.any { it.message is ServerMessage.Snapshot } && optionsInQuery(_state.value.query)
             _state.update {
                 it.copy(
                     lastMessageAt = now, everReceived = true, attempt = 0, busy = false,
-                    refused = refused?.let { r -> "${r.code}: ${r.reason}" } ?: it.refused,
+                    refused = when {
+                        refused != null -> "${refused.code}: ${refused.reason}"
+                        accepted -> null
+                        else -> it.refused
+                    },
+                    refusedAt = if (refused != null) now else if (accepted) 0L else it.refusedAt,
                 )
             }
             onBatch(messages, now)
         }
     }
 
+    /** A new server: forget what the old one refused (its own contract says nothing about this one). */
+    fun clearRefused() {
+        _state.update { it.copy(refused = null, refusedAt = 0L) }
+    }
+
     companion object {
         const val BATCH_MS = 200L
+
+        /** The optional parameters a server may refuse; `zones` is the one we never drop. */
+        private val OPTIONS = listOf("min_severity=", "kinds=", "unplaced=", "chunks=", "tick=")
+
+        /** Did this socket's query carry any refusable option? Pure, so the rule is testable. */
+        fun optionsInQuery(query: String): Boolean = OPTIONS.any { it in query }
     }
 }

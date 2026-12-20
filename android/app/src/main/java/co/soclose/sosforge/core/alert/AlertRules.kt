@@ -70,6 +70,13 @@ data class Entry(
     val placeName: String = "",
     /** The HIGHEST severity rank this key has rung for: a rise above it rings again, nothing else does. */
     val severity: Int = 0,
+    /**
+     * Whether the rank in [severity] was rung WITH a tsunami flag (rule 7's half rung). Kept as its own
+     * flag rather than folded into [severity] so a ledger written by 0.1.2 still reads: an entry from
+     * before this build rang without a flag, which is exactly what `false` says. Folding it into the
+     * number would have made every posted entry look like an escalation at the first upgrade.
+     */
+    val tsunamiRung: Boolean = false,
 ) {
     enum class State { POSTED, HELD }
 }
@@ -85,8 +92,13 @@ data class Seen(val sev: Int, val matched: Boolean)
 /** What to do with one change. */
 sealed interface Decision {
     data object Nothing : Decision
-    /** Show it. [alert]: sound / vibrate / heads-up (false = a quiet update in place). */
-    data class Post(val level: Level, val alert: Boolean) : Decision
+    /**
+     * Show it. [alert]: sound / vibrate / heads-up (false = a quiet update in place).
+     * [hold]: write it to the tray now, but leave the entry HELD so the end of quiet hours still rings
+     * it. An escalation silenced at 03:00 used to stay POSTED, which meant `release()` never looked at
+     * it again and the owner was never told (spec item 19).
+     */
+    data class Post(val level: Level, val alert: Boolean, val hold: Boolean = false) : Decision
     data class Hold(val level: Level) : Decision
     data object Cancel : Decision
     data object DropHeld : Decision
@@ -125,16 +137,66 @@ object AlertRules {
     /** The severity rank that rings: a tsunami flag counts as extreme whatever the label says (alarm.ts). */
     fun rankOf(e: SosEvent): Int = if (Geo.isTsunami(e)) Severity.EXTREME.rank else e.severityOf.rank
 
+    /**
+     * The rank an alarm is COMPARED against, rule 7 of tasks/spec-alert-rules-round3.md:
+     *
+     *     promoted_rank(event) = severity_rank + (0.5 if event.tsunami)
+     *
+     * The half rung is what closes the hole where an ALREADY EXTREME quake gaining its tsunami flag
+     * produced a silent tray update: at rank 4 against rank 4 nothing fired, so the one line that says
+     * "go to high ground" arrived with no sound. BMKG routinely sets `Potensi` long after the origin.
+     *
+     * Built on [rankOf], the one severity scale this app rings on (a tsunami flag is already extreme
+     * there, whatever the label says), so what is compared and what is stored are the same number.
+     */
+    fun promotedRank(e: SosEvent): Double = rankOf(e) + if (e.tsunami) TSUNAMI_PROMOTION else 0.0
+
+    /** The promoted rank an entry already rang for (an old ledger has no flag: it rang without one). */
+    fun promotedRank(entry: Entry): Double = entry.severity + if (entry.tsunamiRung) TSUNAMI_PROMOTION else 0.0
+
+    const val TSUNAMI_PROMOTION = 0.5
+
     fun levelOf(e: SosEvent): Level = when (rankOf(e)) {
         Severity.EXTREME.rank -> Level.EXTREME
         Severity.SEVERE.rank -> Level.SEVERE
         else -> Level.DIGEST
     }
 
+    /**
+     * The severity floor PER KIND, rule 3 of the spec: an event below its kind's floor never alarms,
+     * whatever the distance. The web's table, the only one of the four surfaces that reasoned per kind;
+     * the agent and Android both applied a single global floor, which is why a **moderate drought
+     * 200 km away woke the laptop** while a moderate landslide ("both kill people a few hundred metres
+     * from safety") could be missed.
+     *
+     * Keyed by the RAW kind string, not by [Kind]: `cold` and `air_quality` are backend kinds this
+     * build's enum folds into OTHER, and folding them would give them OTHER's severe floor instead of
+     * the extreme one the table asks for.
+     */
+    val KIND_FLOOR: Map<String, Severity> = buildMap {
+        for (k in listOf("earthquake", "tsunami", "landslide", "avalanche")) put(k, Severity.MODERATE)
+        for (k in listOf("volcano", "cyclone", "flood", "storm", "wildfire", "other")) put(k, Severity.SEVERE)
+        for (k in listOf("heat", "cold", "drought", "space_weather", "air_quality")) put(k, Severity.EXTREME)
+    }
+
+    /** The default floor of a kind this build has never heard of: severe, as for `other`. */
+    val UNKNOWN_KIND_FLOOR: Severity = Severity.SEVERE
+
+    /**
+     * The floor that applies to this event: the HIGHER of the owner's own floor and its kind's. The
+     * owner may raise the floor; the table is the default and the minimum granularity, not a ceiling.
+     * A tsunami flag is read as the tsunami kind, which is the lower of the two floors it could take.
+     */
+    fun floorFor(e: SosEvent, prefs: AlertPrefs): Severity {
+        val kindKey = if (e.tsunami) Kind.TSUNAMI.key else e.kind
+        val byKind = KIND_FLOOR[kindKey] ?: UNKNOWN_KIND_FLOOR
+        return if (byKind.rank >= prefs.floor.rank) byKind else prefs.floor
+    }
+
     /** The kind and severity filters the owner chose. A tsunami flag counts as extreme and as "tsunami". */
     fun passesPrefs(e: SosEvent, prefs: AlertPrefs): Boolean {
         val kindOk = e.kind in prefs.kinds || (e.tsunami && Kind.TSUNAMI.key in prefs.kinds)
-        return kindOk && rankOf(e) >= prefs.floor.rank
+        return kindOk && rankOf(e) >= floorFor(e, prefs).rank
     }
 
     /**
@@ -148,7 +210,9 @@ object AlertRules {
      */
     fun match(e: SosEvent, places: List<Place>, prefs: AlertPrefs): Match? {
         if (places.isEmpty() || !passesPrefs(e, prefs)) return null
-        if (!e.hasPosition) return countryMatch(e, places)
+        // rule 2: a box is an AREA, and the box wins over the point it is centred on. Without it a
+        // Paris phone stayed silent on a UK amber area reaching 232 km from it, which the server sent.
+        if (!e.hasArea) return countryMatch(e, places)
         var best: Match? = null
         for (p in places) {
             val d = Geo.distanceKm(p, e) ?: continue
@@ -162,7 +226,7 @@ object AlertRules {
 
     /** The place an event WITHOUT a position concerns by country, at [COUNTRY_FLOOR] and above. */
     fun countryMatch(e: SosEvent, places: List<Place>): Match? {
-        if (e.hasPosition || rankOf(e) < COUNTRY_FLOOR.rank) return null
+        if (e.hasArea || rankOf(e) < COUNTRY_FLOOR.rank) return null
         val p = countryPlace(e, places) ?: return null
         return Match(levelOf(e), p, Double.NaN, byCountry = true)
     }
@@ -177,7 +241,7 @@ object AlertRules {
      * position): what [Seen] records, so an escalation of something seen below the floor still rings.
      */
     fun isNear(e: SosEvent, places: List<Place>): Boolean =
-        if (e.hasPosition) places.any { p -> (Geo.distanceKm(p, e) ?: Double.MAX_VALUE) <= 2 * Geo.reachKm(p, e) }
+        if (e.hasArea) places.any { p -> (Geo.distanceKm(p, e) ?: Double.MAX_VALUE) <= 2 * Geo.reachKm(p, e) }
         else countryPlace(e, places) != null
 
     /**
@@ -231,7 +295,15 @@ object AlertRules {
         }
         return when (entry.state) {
             Entry.State.POSTED -> when {
-                rank > entry.severity -> Decision.Post(level, alert = !quiet || level == Level.EXTREME)
+                // rule 7: the comparison is on the PROMOTED rank, so an already-extreme quake that
+                // gains its tsunami flag rings instead of updating the tray in silence
+                promotedRank(e) > promotedRank(entry) ->
+                    if (quiet && level != Level.EXTREME) {
+                        // rule 10: held, not swallowed. The tray is updated now; the night ending rings it.
+                        Decision.Post(level, alert = false, hold = true)
+                    } else {
+                        Decision.Post(level, alert = true)
+                    }
                 entry.eventId == e.id && e.revision <= entry.revision && level == entry.level -> Decision.Nothing
                 else -> Decision.Post(level, alert = false)
             }

@@ -36,6 +36,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import co.soclose.sosforge.R
 import co.soclose.sosforge.app
 import co.soclose.sosforge.core.Fmt
@@ -56,10 +57,13 @@ import co.soclose.sosforge.ui.kit.SecondaryButton
 import co.soclose.sosforge.ui.kit.SeverityBadge
 import co.soclose.sosforge.ui.kit.SeverityGlyph
 import co.soclose.sosforge.ui.kit.StateBlock
+import co.soclose.sosforge.ui.kit.StatusPill
+import co.soclose.sosforge.ui.kit.Tone
 import co.soclose.sosforge.ui.kit.rememberNow
 import co.soclose.sosforge.ui.theme.SeverityFill
 import co.soclose.sosforge.ui.theme.Sos
 import co.soclose.sosforge.ui.theme.Space
+import kotlinx.coroutines.delay
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -122,14 +126,44 @@ fun MapScreen(focusId: String?, onOpen: (String) -> Unit) {
     val app = ctx.app
     val feed by app.feed.collectAsStateWithLifecycle()
     val places by app.prefs.places.collectAsStateWithLifecycle()
+    val version by app.version.collectAsStateWithLifecycle()
+    val world by app.world.collectAsStateWithLifecycle()
+    val severeWorld by app.severeWorld.collectAsStateWithLifecycle()
     val link = rememberLink()
-    val now = feed.serverNow(rememberNow(5_000L))
+    val deviceNow = rememberNow(5_000L)
+    val now = feed.serverNow(deviceNow)
     val dark = Sos.colors.dark
     var picked by rememberSaveable { mutableStateOf(focusId) }
     var failed by remember { mutableStateOf<String?>(null) }
-    val shown = remember(feed.events, now / 60_000L) {
-        LiveFilter.apply(feed.events, LiveFilter.DEFAULT_WINDOW, Kind.entries.map { it.key }.toSet(), now).filter { !it.isEnded(now) }
+
+    // On a ZONED server the socket only carries the owner's zones, so `feed.events` is the zones and
+    // nothing else: 0.1.3's map was an EMPTY map for a user with no place, and a zones-only map for
+    // everyone else, with no explanation. LiveScreen already falls back to the REST world list; this
+    // is the same fallback, merged in rather than swapped, so a zone event is never lost to it.
+    val zonedServer = version?.wsScope == true
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(zonedServer) {
+        if (ScreensMode.on || !zonedServer) return@LaunchedEffect
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                app.refreshWorld()
+                delay(60_000L)
+            }
+        }
     }
+    val extra = if (zonedServer) (world?.events.orEmpty() + severeWorld?.events.orEmpty()) else emptyList()
+    val all = remember(feed.events, extra) {
+        if (extra.isEmpty()) feed.events else {
+            val have = feed.events.mapTo(HashSet()) { it.id }
+            feed.events + extra.filter { have.add(it.id) }
+        }
+    }
+    val shown = remember(all, now / 60_000L) {
+        LiveFilter.apply(all, LiveFilter.DEFAULT_WINDOW, Kind.entries.map { it.key }.toSet(), now).filter { !it.isEnded(now) }
+    }
+    // the card and the camera read the SAME merged list: "Show on map" on a world event used to open
+    // an unfocused, card-less map because both looked only at the zoned feed
+    fun byId(id: String): SosEvent? = all.firstOrNull { it.id == id }
     val preview = LocalInspectionMode.current || ScreensMode.on
 
     Box(Modifier.fillMaxSize()) {
@@ -137,13 +171,23 @@ fun MapScreen(focusId: String?, onOpen: (String) -> Unit) {
             MapFallback(failed)
         } else {
             LiveMap(
-                events = shown, places = places, dark = dark, focus = feed.byId(focusId ?: ""),
+                events = shown, places = places, dark = dark, focus = focusId?.let { byId(it) },
                 onPick = { picked = it }, onFail = { failed = it },
             )
         }
-        Row(Modifier.align(Alignment.TopStart).padding(Space.m)) { LinkPill(link) }
+        Row(Modifier.align(Alignment.TopStart).padding(Space.m), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            LinkPill(link)
+            // the world half of this map is a REST read: it never wears the LIVE pill, it says its age
+            if (zonedServer) {
+                val at = world?.at?.takeIf { it > 0 }
+                StatusPill(
+                    if (at != null) stringResource(R.string.map_world_age, Fmt.age(ctx, (deviceNow - at).coerceAtLeast(0) / 1000)) else stringResource(R.string.live_world_reading),
+                    if (world?.error != null) Tone.WATCH else Tone.NEUTRAL,
+                )
+            }
+        }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-            val e = picked?.let { feed.byId(it) }
+            val e = picked?.let { byId(it) }
             if (e != null) {
                 Card(Modifier.widthIn(max = 560.dp)) {
                     Row(verticalAlignment = Alignment.Top) {

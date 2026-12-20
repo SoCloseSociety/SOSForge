@@ -64,7 +64,14 @@ object Words {
         else -> null
     }
 
-    /** Display name of a backend source (frontend/src/format.ts SOURCE_LABEL). */
+    /**
+     * Display name of a backend source, FALLBACK ONLY (frontend/src/format.ts SOURCE_LABEL).
+     *
+     * `/api/sources` carries the display name in `label`, so [source] reads that first. This table had
+     * 29 entries for 33 sources and rendered `imo`, `imo-volcano`, `jma-volcano`, `ncs` and `usdm` as
+     * raw lowercase keys; reading the server's own name closes that class of bug for good, including
+     * for every source added after this build.
+     */
     val SOURCE_LABEL: Map<String, String> = mapOf(
         "emsc" to "EMSC", "usgs" to "USGS", "tsunami" to "NOAA tsunami", "gdacs" to "GDACS", "nws" to "NWS",
         "volcano" to "USGS volcanoes", "jma" to "JMA", "bmkg" to "BMKG", "geonet" to "GeoNet", "ingv" to "INGV",
@@ -76,6 +83,130 @@ object Words {
     )
 
     fun source(name: String): String = SOURCE_LABEL[name] ?: name
+
+    /** The server's own display name when it sent one, this build's table otherwise, the key last. */
+    fun source(s: co.soclose.sosforge.core.net.SourceHealth): String =
+        s.label?.trim()?.takeIf { it.isNotEmpty() } ?: source(s.name)
+
+    /**
+     * USGS PAGER, the agency's own estimate of fatalities and economic losses for a quake: green,
+     * yellow, orange, red. The single most decision-relevant field a USGS event carries, and until
+     * 0.1.4 it was parsed and never shown. Null for a value we have no words for.
+     */
+    fun pager(level: String?): Int? = when (level?.lowercase()) {
+        "green" -> R.string.pager_green
+        "yellow" -> R.string.pager_yellow
+        "orange" -> R.string.pager_orange
+        "red" -> R.string.pager_red
+        else -> null
+    }
+
+    /**
+     * The keys of `Event.details` this build has words for (backend/app/models/event.py DETAIL_KEYS).
+     * Anything not here is shown under its own name by [detailLabel]: a source that declares a new key
+     * must still reach the reader, and a figure with an ugly label beats a figure nobody sees.
+     */
+    val DETAIL_LABEL: Map<String, Int> = mapOf(
+        // GDACS: the number that agency exists to compute
+        "population_exposed" to R.string.d_population_exposed,
+        "source_severity_text" to R.string.d_source_severity,
+        // CAP, verbatim from the issuer
+        "cap_severity" to R.string.d_cap_severity,
+        "cap_urgency" to R.string.d_cap_urgency,
+        "cap_certainty" to R.string.d_cap_certainty,
+        "issuer" to R.string.d_issuer,
+        "message_type" to R.string.d_message_type,
+        "onset" to R.string.d_onset,
+        // NWS impact-based-warning tags
+        "max_wind_gust" to R.string.d_max_wind_gust,
+        "max_hail_size" to R.string.d_max_hail_size,
+        "tornado_detection" to R.string.d_tornado_detection,
+        "thunderstorm_damage_threat" to R.string.d_storm_threat,
+        "hail_threat" to R.string.d_hail_threat,
+        "wind_threat" to R.string.d_wind_threat,
+        "flash_flood_damage_threat" to R.string.d_flood_threat,
+        "event_motion" to R.string.d_event_motion,
+        // earthquakes, and the USGS aftershock forecast
+        "significance" to R.string.d_significance,
+        "station_count" to R.string.d_station_count,
+        "shindo_max" to R.string.d_shindo_max,
+        "probabilities" to R.string.d_probabilities,
+        "observed_aftershocks" to R.string.d_observed_aftershocks,
+        "advisory_window" to R.string.d_advisory_window,
+        "mainshock_magnitude" to R.string.d_mainshock_magnitude,
+        // cyclones
+        "pressure_mb" to R.string.d_pressure_mb,
+        "movement_dir" to R.string.d_movement_dir,
+        "movement_speed_kt" to R.string.d_movement_speed,
+        "classification" to R.string.d_classification,
+        // volcanoes, and the ash plume aviation reads
+        "alert_level" to R.string.d_alert_level,
+        "color_code" to R.string.d_color_code,
+        "observatory" to R.string.d_observatory,
+        "top_ft" to R.string.d_plume_top,
+        "base_ft" to R.string.d_plume_base,
+        // space weather, floods, drought, tsunami
+        "peak_kp" to R.string.d_peak_kp,
+        "current_g" to R.string.d_current_g,
+        "severity_level" to R.string.d_severity_level,
+        "river" to R.string.d_river,
+        "drought_category" to R.string.d_drought_category,
+        "category" to R.string.d_category,
+        "centre" to R.string.d_centre,
+    )
+
+    /** A detail key in the owner's language, or the key itself made readable ("max_wind_gust"). */
+    fun detailLabel(ctx: Context, key: String): String =
+        DETAIL_LABEL[key]?.let(ctx::getString)
+            ?: key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+
+    /** The 22 blocks of the place report (backend/app/place/), by their own ids. */
+    val PLACE_BLOCK: Map<String, Int> = mapOf(
+        "alerts_now" to R.string.pb_alerts_now,
+        "weather_now" to R.string.pb_weather_now,
+        "forecast_hourly" to R.string.pb_forecast_hourly,
+        "forecast_daily" to R.string.pb_forecast_daily,
+        "wind" to R.string.pb_wind,
+        "sea.waves" to R.string.pb_sea_waves,
+        "sea.level" to R.string.pb_sea_level,
+        "sea.temperature" to R.string.pb_sea_temperature,
+        "sea.buoy" to R.string.pb_sea_buoy,
+        "air" to R.string.pb_air,
+        "pollen" to R.string.pb_pollen,
+        "drought" to R.string.pb_drought,
+        "fire.hotspots" to R.string.pb_fire_hotspots,
+        "fire.danger" to R.string.pb_fire_danger,
+        "risk.water" to R.string.pb_risk_water,
+        "risk.country" to R.string.pb_risk_country,
+        "history.earthquakes" to R.string.pb_history_earthquakes,
+        "history.significant_earthquakes" to R.string.pb_history_significant,
+        "history.tsunamis" to R.string.pb_history_tsunamis,
+        "history.eruptions" to R.string.pb_history_eruptions,
+        "history.volcanoes" to R.string.pb_history_volcanoes,
+        "history.cyclones" to R.string.pb_history_cyclones,
+    )
+
+    /** A block id in the owner's language; a block added after this build keeps its own name. */
+    fun placeBlock(ctx: Context, id: String): String =
+        PLACE_BLOCK[id]?.let(ctx::getString) ?: id.replace('.', ' ').replace('_', ' ').replaceFirstChar { it.uppercase() }
+
+    /**
+     * What kind of time a block's `as_of` is: when it was OBSERVED, when the bulletin was ISSUED, the
+     * model RUN it comes from... A forecast dated "2 h ago" and an observation dated "2 h ago" are two
+     * different facts, and saying only the age would merge them.
+     */
+    fun asOfKind(ctx: Context, kind: String?): String = ctx.getString(
+        when (kind) {
+            "observed" -> R.string.as_of_observed
+            "issued" -> R.string.as_of_issued
+            "model_run" -> R.string.as_of_model_run
+            "valid_for" -> R.string.as_of_valid_for
+            "period_start" -> R.string.as_of_period_start
+            "through" -> R.string.as_of_through
+            "published" -> R.string.as_of_published
+            else -> R.string.as_of_live
+        },
+    )
 
     /**
      * A context in the language the owner picked in Settings. Before Android 13 the per-app locale only

@@ -49,7 +49,8 @@ class WatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                     app.alerts.releaseIfDue(app.feed.value, now, force = true)
                     return done(prefs, "304 not modified")
                 }
-                val r = read.reply!!
+                // never `!!`: a 200 with an unreadable body is a server problem, not a crash
+                val r = read.reply ?: return done(prefs, "empty reply")
                 val full = cursor.isEmpty() || r.reset
                 // a zoned read never REPLACES the world feed the screens show: it is merged
                 app.applyPoll(r.events, r.removed, Iso.ms(r.serverTime), replace = false, fullRead = full, arrivedAt = read.arrivedAt.takeIf { it > 0 })
@@ -59,7 +60,7 @@ class WatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                 done(prefs, "zoned ${r.events.size} / removed ${r.removed.size}" + if (r.reset) " (reset: ${r.resetReason ?: "?"})" else "")
             } else {
                 val read = withContext(Dispatchers.IO) { api.events(ApiVersion.NONE, null, null, null) }
-                val r = read.reply!!
+                val r = read.reply ?: return done(prefs, "empty reply")
                 app.applyPoll(r.events, emptyList(), Iso.ms(r.serverTime), replace = true, fullRead = true, arrivedAt = read.arrivedAt.takeIf { it > 0 })
                 done(prefs, "legacy ${r.events.size}")
             }

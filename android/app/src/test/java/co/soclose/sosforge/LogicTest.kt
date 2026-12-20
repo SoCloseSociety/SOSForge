@@ -104,12 +104,26 @@ class GeoTest {
 
     @Test fun the_scope_is_lane_b_syntax_and_asks_for_earthquakes_when_tsunamis_are_watched() {
         val s = Scope.of(listOf(Place("a", "A", 35.6762, 139.6503, 100), Place("b", "B", -6.2, 106.8, 300)), AlertPrefs(kinds = setOf("tsunami"), minSeverity = "severe"))!!
-        assertEquals("35.6762,139.6503,1000;-6.2000,106.8000,1000", s.zonesParam)
+        // 2000 km, not the owner's 100 / 300: watching tsunamis asks for earthquakes too, and rule 1's
+        // felt radius runs to 2000 km (an M8 at 1500 km). The FILTER, not the radius, keeps this small.
+        assertEquals("35.6762,139.6503,2000;-6.2000,106.8000,2000", s.zonesParam)
         assertEquals("earthquake,tsunami", s.kindsParam)
-        assertEquals("severe", s.minSeverity)
+        // ONE RUNG BELOW the owner's floor: the escalation rule needs events seen under it (spec 20)
+        assertEquals("moderate", s.minSeverity)
         val decoded = java.net.URLDecoder.decode(s.wsQuery(), "UTF-8")
-        assertEquals("zones=35.6762,139.6503,1000;-6.2000,106.8000,1000&min_severity=severe&kinds=earthquake,tsunami", decoded)
+        assertEquals("zones=35.6762,139.6503,2000;-6.2000,106.8000,2000&min_severity=moderate&kinds=earthquake,tsunami", decoded)
         assertNull(Scope.of(emptyList(), AlertPrefs()))
+    }
+
+    @Test fun the_foreground_zone_stays_the_owners_own_radius() {
+        // the foreground socket asks for NO severity floor, so its zones must not balloon to 2000 km:
+        // the screens show the zone, and the world arrives over REST with its age
+        val fg = Scope.of(listOf(Place("a", "A", 35.6762, 139.6503, 100)), AlertPrefs(), everything = true)!!
+        assertEquals("35.6762,139.6503,1000", fg.zonesParam)
+        assertNull(fg.minSeverity)
+        val bg = Scope.of(listOf(Place("a", "A", 35.6762, 139.6503, 100)), AlertPrefs(kinds = setOf("flood"), minSeverity = "severe"))!!
+        // no earthquake watched: nothing is widened behind the owner's back
+        assertEquals("35.6762,139.6503,100", bg.zonesParam)
     }
 
     @Test fun an_unknown_kind_is_never_sent_to_the_server() {

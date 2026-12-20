@@ -223,6 +223,11 @@ class SosApp : Application() {
                 _guidance.value = null
                 prefs.putString(Prefs.K_POLL_CURSOR, null)
                 prefs.putString(Prefs.K_POLL_ETAG, null)
+                worldEtag = null
+                severeEtag = null
+                _place.value = emptyMap()
+                // what the OLD server refused says nothing about this one
+                live.clearRefused()
                 updateLiveDemand()
             }
         }
@@ -296,10 +301,22 @@ class SosApp : Application() {
 
     fun api(): SosApi = SosApi(prefs.origin.value, http)
 
+    /**
+     * Does the app WANT a socket right now? False on a zoned server with no place: the socket is not
+     * opened at all there (its unfiltered snapshot is about 880 KiB), so saying "Connecting" would be
+     * a lie. [LiveUrl.Mode.UNKNOWN] is NOT in this state: the contract is still being read, which IS
+     * connecting.
+     */
+    fun liveWanted(): Boolean {
+        if (!foreground.value && !watchRunning.value) return false
+        val here = if (foreground.value) prefs.here.value else null
+        return LiveUrl.mode(_version.value, LiveUrl.zonePlaces(prefs.places.value, here).isNotEmpty()) != LiveUrl.Mode.NONE
+    }
+
     fun link(now: Long): Link {
         pinnedLink?.let { return it }
         val s = live.state.value
-        return LinkRules.status(s.connected, s.lastMessageAt, s.openedAt, now, s.everReceived, _network.value, s.busy)
+        return LinkRules.status(s.connected, s.lastMessageAt, s.openedAt, now, s.everReceived, _network.value, s.busy, liveWanted())
     }
 
     fun onForeground(on: Boolean) {
@@ -333,7 +350,10 @@ class SosApp : Application() {
         }
         live.start {
             val f = foreground.value
-            LiveUrl.url(origin, _version.value, LiveUrl.zonePlaces(prefs.places.value, if (f) prefs.here.value else null), prefs.alerts.value, f, live.state.value.refused != null)
+            // a refusal EXPIRES (LiveClient.REFUSE_COOLDOWN_MS): one transient 1008 no longer degrades
+            // this socket to zones-only for the whole process lifetime
+            val refused = live.state.value.refusedActive(System.currentTimeMillis())
+            LiveUrl.url(origin, _version.value, LiveUrl.zonePlaces(prefs.places.value, if (f) prefs.here.value else null), prefs.alerts.value, f, refused)
         }
     }
 
@@ -376,18 +396,98 @@ class SosApp : Application() {
     private val _severeWorld = MutableStateFlow<WorldRead?>(null)
     val severeWorld: StateFlow<WorldRead?> = _severeWorld.asStateFlow()
 
+    /** The ETag of the last world read, one per list: production advertises `events_etag`. */
+    private var worldEtag: String? = null
+    private var severeEtag: String? = null
+
+    /**
+     * The world (or the severe world) over REST. The ETag is SENT: this poll runs every 60 s for every
+     * user in world view, and without it the phone re-downloaded up to 300 events a minute from a
+     * server that was already offering to say "nothing changed" in one header. A 304 refreshes the
+     * age -- the read did succeed -- and keeps the list.
+     */
     suspend fun refreshWorld(severeOnly: Boolean = false) {
         val now = System.currentTimeMillis()
         val target = if (severeOnly) _severeWorld else _world
         try {
             val v = _version.value ?: ApiVersion.NONE
             val scope = if (severeOnly) Scope(emptyList(), co.soclose.sosforge.core.net.Severity.SEVERE.key, null) else null
-            val r = withContext(Dispatchers.IO) { api().events(v, scope, null, null, limit = if (severeOnly) 200 else 300) }.reply!!
+            val etag = if (severeOnly) severeEtag else worldEtag
+            val read = withContext(Dispatchers.IO) { api().events(v, scope, null, etag, limit = if (severeOnly) 200 else 300) }
+            if (severeOnly) severeEtag = read.etag else worldEtag = read.etag
+            val r = read.reply
+            if (read.notModified || r == null) {
+                // nothing changed: the data is as good as it was, and it is as of NOW
+                target.value = (target.value ?: WorldRead(emptyList(), 0L, null, null)).copy(at = now, error = null)
+                return
+            }
             // the client filters again (a legacy server ignores min_severity)
             val events = r.events.let { if (severeOnly) it.filter { e -> co.soclose.sosforge.core.alert.AlertRules.rankOf(e) >= co.soclose.sosforge.core.net.Severity.SEVERE.rank } else it }
             target.value = WorldRead(events.sortedWith(FeedReducer.byEventTime), now, co.soclose.sosforge.core.net.Iso.ms(r.serverTime), null)
         } catch (e: ApiException) {
+            // a refused read may have been refused BECAUSE of the ETag we sent: do not keep it
+            if (severeOnly) severeEtag = null else worldEtag = null
             target.value = (target.value ?: WorldRead(emptyList(), 0L, null, null)).copy(error = e.error)
+        }
+    }
+
+    // ------------------------------------------------------------------ the place report
+
+    /** One place's briefing (`GET /api/place`), by place id, with the device time it was read. */
+    data class PlaceRead(
+        val report: co.soclose.sosforge.core.net.PlaceReport? = null,
+        val at: Long = 0L,
+        val error: ApiError? = null,
+        val loading: Boolean = false,
+        val offered: Boolean = true,
+    )
+
+    private val _place = MutableStateFlow<Map<String, PlaceRead>>(emptyMap())
+    val place: StateFlow<Map<String, PlaceRead>> = _place.asStateFlow()
+    private val placeJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
+
+    /**
+     * Read (or refresh) one place's briefing. At most one request per place at a time, and a complete
+     * report is not re-read inside [PLACE_FRESH_MS]: every block of it carries its own `as_of`, so a
+     * second read a minute later would spend the address's budget for nothing.
+     *
+     * `complete: false` means a block is still being fetched upstream: the screen says so and this
+     * refetches once after the server's own `retry_after_s`, never in a loop.
+     */
+    fun refreshPlace(p: co.soclose.sosforge.core.geo.Place, force: Boolean = false) {
+        if (_version.value?.has(ApiVersion.PLACE) == false) {
+            _place.value = _place.value + (p.id to PlaceRead(offered = false))
+            return
+        }
+        if (placeJobs[p.id]?.isActive == true) return
+        val have = _place.value[p.id]
+        val now = System.currentTimeMillis()
+        if (!force && have?.report != null && have.report.complete && now - have.at < PLACE_FRESH_MS) return
+        placeJobs[p.id] = scope.launch {
+            _place.value = _place.value + (p.id to (have ?: PlaceRead()).copy(loading = true, error = null))
+            var tries = 0
+            while (tries < PLACE_MAX_TRIES) {
+                tries++
+                val read = runCatching {
+                    withContext(Dispatchers.IO) { api().place(p.lat, p.lon, p.radiusKm, currentLang()) }
+                }
+                val r = read.getOrNull()
+                if (read.isFailure) {
+                    val err = errorWords(read.exceptionOrNull() ?: ApiException(ApiError.Unreachable))
+                    _place.value = _place.value + (p.id to PlaceRead(have?.report, have?.at ?: 0L, err, loading = false))
+                    return@launch
+                }
+                if (r == null) {
+                    // 404: this server has no place report at all
+                    _place.value = _place.value + (p.id to PlaceRead(offered = false))
+                    return@launch
+                }
+                _place.value = _place.value + (p.id to PlaceRead(r, System.currentTimeMillis(), null, loading = !r.complete))
+                if (r.complete) return@launch
+                // the server itself says when it is worth asking again
+                kotlinx.coroutines.delay(((r.retryAfterS ?: 5.0) * 1000).toLong().coerceIn(1_000L, 30_000L))
+            }
+            _place.value = _place.value[p.id]?.copy(loading = false)?.let { _place.value + (p.id to it) } ?: _place.value
         }
     }
 
@@ -427,8 +527,24 @@ class SosApp : Application() {
         val complete = state.snapshotRemaining == 0
         alerts.onChanges(changes, state, deviceNow, fullRead = snapshot, complete = complete)
         alerts.releaseIfDue(state, deviceNow)
-        if (snapshot && complete) verifyMissingPosted(state)
+        if (snapshot && complete) verifyLater(state)
         if ((snapshot && complete) || deviceNow - lastCacheWrite > 30_000L) saveCache(state, deviceNow)
+    }
+
+    private var verifyJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * [verifyMissingPosted], OFF the drain coroutine.
+     *
+     * It was called inline from `onBatch`, which runs inside `LiveClient.drain`: up to 20 sequential
+     * HTTP GETs with a 10 s connect and a 30 s read timeout, while `lastMessageAt` is stamped BEFORE
+     * `onBatch` runs. On a slow link that stalled the drain past the 15 s silence watchdog, the socket
+     * was declared dead, it reconnected, took a new snapshot, and did it again -- a reconnect loop
+     * built out of the very check that is supposed to keep the lock screen honest.
+     */
+    private fun verifyLater(state: FeedState) {
+        if (verifyJob?.isActive == true) return
+        verifyJob = scope.launch { verifyMissingPosted(state) }
     }
 
     /**
@@ -544,6 +660,12 @@ class SosApp : Application() {
     companion object {
         private const val RESULT_NONE = "none"
         const val HERE_REFRESH_MS = 15 * 60_000L
+
+        /** A complete place report is not re-read inside this: its blocks carry their own `as_of`. */
+        const val PLACE_FRESH_MS = 10 * 60_000L
+
+        /** How many times one refresh follows the server's own `retry_after_s`. Never a loop. */
+        const val PLACE_MAX_TRIES = 3
         fun errorWords(e: Throwable): ApiError = (e as? ApiException)?.error ?: ApiError.Unreachable
         val EVENT_LIST = ListSerializer(SosEvent.serializer())
     }

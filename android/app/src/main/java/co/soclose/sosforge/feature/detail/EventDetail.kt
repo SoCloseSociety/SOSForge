@@ -121,13 +121,26 @@ fun EventDetail(id: String, onBack: () -> Unit, onMap: () -> Unit, showBack: Boo
             Card {
                 Text(e.displayPlace, style = Sos.type.bodyStrong, color = Sos.colors.t1)
                 e.region?.takeIf { it.isNotBlank() && it != e.place }?.let { Text(it, style = Sos.type.small, color = Sos.colors.t2) }
-                val country = Fmt.country(e.countryCode, LocalConfiguration.current.locales[0])
+                // the ISO code first (it is what a flag and a translation need), then the name the
+                // source published: half the traps in CLAUDE.md are feeds that name a country and
+                // never code it, and such an event showed no country at all until 0.1.4
+                val country = Fmt.country(e.countryCode, LocalConfiguration.current.locales[0]) ?: e.countryName
                 if (country != null) KeyValue(stringResource(R.string.detail_country), listOfNotNull(Fmt.flag(e.countryCode), country).joinToString(" "))
                 if (e.hasPosition) KeyValue(stringResource(R.string.detail_position), Fmt.latLon(e.lat!!, e.lon!!))
-                else Text(stringResource(R.string.detail_no_position), style = Sos.type.small, color = Sos.colors.t3)
+                else if (e.boxOf == null) Text(stringResource(R.string.detail_no_position), style = Sos.type.small, color = Sos.colors.t3)
+                // the warned AREA, when the source published a shape: the box is what the alerting
+                // rule matches on, so it is said here rather than hidden behind the centre point
+                e.boxOf?.let { b ->
+                    KeyValue(
+                        stringResource(R.string.detail_area),
+                        Fmt.latLon(b[1], b[0]) + "  ·  " + Fmt.latLon(b[3], b[2]),
+                    )
+                }
                 e.depthKm?.let { KeyValue(stringResource(R.string.detail_depth), Fmt.km(ctx, it)) }
             }
         }
+
+        Numbers(e, now)
 
         if (places.isNotEmpty()) {
             Section(stringResource(R.string.detail_from_places)) {
@@ -192,11 +205,79 @@ fun EventDetail(id: String, onBack: () -> Unit, onMap: () -> Unit, showBack: Boo
                 val also = e.clusterId?.let { feed.clusterSources[it] }.orEmpty().filter { it != e.source }.map { Words.source(it) }
                 if (also.isNotEmpty()) KeyValue(stringResource(R.string.detail_also), also.joinToString(", "))
                 e.timeMs?.let { KeyValue(stringResource(R.string.detail_time_utc), Fmt.utc(it)) }
+                // the agency's own id: what you quote when you call them
+                e.sourceId.takeIf { it.isNotBlank() }?.let { KeyValue(stringResource(R.string.detail_source_id), it) }
                 if (e.revision > 0) KeyValue(stringResource(R.string.detail_revision), e.revision.toString())
+                co.soclose.sosforge.core.net.Iso.ms(e.updatedAt)?.let {
+                    KeyValue(stringResource(R.string.detail_updated), Fmt.age(ctx, (now - it) / 1000))
+                }
+                co.soclose.sosforge.core.net.Iso.ms(e.receivedAt)?.let {
+                    KeyValue(stringResource(R.string.detail_received), Fmt.age(ctx, (now - it) / 1000))
+                }
                 e.url?.takeIf { it.startsWith("http") }?.let { u -> TextAction(stringResource(R.string.detail_official), { openUrl(ctx, u) }) }
             }
         }
         Spacer(Modifier.height(Space.xxl))
+    }
+}
+
+/**
+ * The figures that already arrive on every event and that no screen showed until 0.1.4.
+ *
+ * `alert` is the USGS PAGER level, the agency's own estimate of fatalities and economic losses, and
+ * the single most decision-relevant field a USGS quake carries. `intensity_mmi` is what the shaking
+ * FELT like, which is more use to a person than a magnitude. `expires` was a boolean "Ended" pill,
+ * while the most asked question about a warning in force is when it ends.
+ */
+@Composable
+private fun Numbers(e: SosEvent, now: Long) {
+    val ctx = LocalContext.current
+    val pager = Words.pager(e.alert)
+    val details = remember(e.details) { co.soclose.sosforge.core.net.Details.read(e.details) }
+    val expires = e.expiresMs
+    val has = pager != null || !e.alert.isNullOrBlank() || e.intensityMmi != null || e.intensityCdi != null ||
+        e.feltReports != null || expires != null || details.isNotEmpty()
+    if (!has) return
+    Section(stringResource(R.string.detail_numbers)) {
+        Card {
+            // `alert` is the USGS PAGER colour ONLY when it IS one of the four colours. Measured on
+            // production on 2026-12-20: not one of 300 events carried a colour, and the field held
+            // each source's own word instead (Meteoalarm "Severe", NWS "expected" / "immediate" /
+            // "future", JMA "shindo 1", WMO "landslide warning", "ash", "swarm"). Labelling those
+            // "PAGER level" would be this product telling a reader something the agency never said.
+            if (pager != null) {
+                KeyValue(
+                    stringResource(R.string.detail_pager),
+                    stringResource(pager),
+                    valueColor = when (e.alert?.lowercase()) {
+                        "red" -> Sos.colors.red
+                        "orange" -> Sos.colors.amber
+                        else -> null
+                    },
+                )
+                Text(stringResource(R.string.detail_pager_note), style = Sos.type.meta, color = Sos.colors.t3)
+            } else if (!e.alert.isNullOrBlank()) {
+                KeyValue(stringResource(R.string.detail_alert_word), e.alert)
+            }
+            e.intensityMmi?.let { KeyValue(stringResource(R.string.detail_mmi), Fmt.magnitude(it)) }
+            e.intensityCdi?.let { KeyValue(stringResource(R.string.detail_cdi), Fmt.magnitude(it)) }
+            e.feltReports?.let { KeyValue(stringResource(R.string.detail_felt), it.toString()) }
+            if (expires != null) {
+                // an END TIME, not a boolean: "in 2 h" while it runs, "2 h ago" once it is over
+                KeyValue(
+                    stringResource(if (expires > now) R.string.detail_expires else R.string.detail_expired),
+                    Fmt.age(ctx, (now - expires) / 1000) + " · " + Fmt.utc(expires),
+                )
+            }
+            details.forEach { d ->
+                if (d.rows.isEmpty()) {
+                    KeyValue(Words.detailLabel(ctx, d.key), d.value)
+                } else {
+                    Text(Words.detailLabel(ctx, d.key), style = Sos.type.small, color = Sos.colors.t2)
+                    ShowMore(d.rows.joinToString("\n"), collapsedLines = 3, mono = true)
+                }
+            }
+        }
     }
 }
 

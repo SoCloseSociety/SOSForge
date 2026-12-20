@@ -105,6 +105,29 @@ class SosApi(val origin: String, private val http: OkHttpClient) {
         return EventsRead(reply, newTag, notModified = false, arrivedAt = arrived)
     }
 
+    /**
+     * `GET /api/place` (backend/app/place/): for ONE point, 22 blocks, each from one dataset with its
+     * own `as_of`. Null when this server has no such route (404) or has it switched off.
+     *
+     * A 429 means the report would have started a new upstream fetch and this address has spent its
+     * budget: that is [ApiError.Refused] with code 429 and the screen waits, it never retries in a
+     * loop. `complete: false` in the body is the server saying some block is still in flight; the
+     * caller refetches after `retry_after_s`. Decoded TOLERANTLY (every field optional): a block this
+     * build has never heard of is shown by its own name, never dropped and never fatal.
+     */
+    fun place(lat: Double, lon: Double, radiusKm: Int, lang: String): PlaceReport? {
+        val u = url("/api/place").newBuilder()
+            .addQueryParameter("lat", String.format(Locale.US, "%.4f", lat))
+            .addQueryParameter("lon", String.format(Locale.US, "%.4f", lon))
+            .addQueryParameter("radius_km", radiusKm.toString())
+            .addQueryParameter("lang", lang)
+            .build()
+        val (code, body, _) = get(u)
+        if (code == 404) return null
+        if (code !in 200..299 || body == null) throw ApiException(ApiError.Refused(code, body?.take(200)))
+        return runCatching { SosJson.decodeFromString<PlaceReport>(body) }.getOrElse { throw ApiException(ApiError.Unreadable, it) }
+    }
+
     /** The per-kind before / during / after guidance, or null when this server has none (404). */
     fun guidance(lang: String): Guidance? {
         val (code, body, _) = get(url("/api/guidance").newBuilder().addQueryParameter("lang", lang).build())
@@ -171,11 +194,17 @@ data class Scope(
             val tsunami = everything || Kind.TSUNAMI.key in prefs.kinds
             val kinds = prefs.kinds.filter { k -> Kind.entries.any { it.key == k } }.toMutableSet()
             if (tsunami) kinds += Kind.EARTHQUAKE.key
+            val quakes = everything || Kind.EARTHQUAKE.key in kinds
             val countries = places.filter { it.countryWide }.mapNotNull { it.countryCode?.uppercase()?.takeIf { c -> Regex("^[A-Z]{2}$").matches(c) } }
                 .distinct().take(10)
             return Scope(
-                zones = places.take(Place.MAX_PLACES).map { Triple(it.lat, it.lon, Geo.scopeRadiusKm(it, tsunami)) },
-                minSeverity = if (everything) null else prefs.floor.key,
+                zones = places.take(Place.MAX_PLACES).map { Triple(it.lat, it.lon, Geo.scopeRadiusKm(it, tsunami, quakes, everything)) },
+                // ONE RUNG BELOW the owner's floor (spec item 20). `AlertRules.decide` rings an
+                // escalation by comparing against `seen`, a memory of events observed BELOW the floor;
+                // a server filtering at the SAME floor never populates it, so the escalation rule
+                // worked in the foreground and in the unit test and not in the configuration that
+                // matters -- the background socket, which is the one that wakes a sleeping phone.
+                minSeverity = if (everything) null else prefs.floor.oneBelow().key,
                 kinds = if (everything) null else kinds.toList(),
                 unplaced = countries,
             )

@@ -15,11 +15,13 @@ import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -27,17 +29,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.soclose.sosforge.R
 import co.soclose.sosforge.app
+import co.soclose.sosforge.core.Fmt
+import co.soclose.sosforge.core.Words
 import co.soclose.sosforge.core.feed.isCurrentAlert
 import co.soclose.sosforge.core.feed.isEnded
 import co.soclose.sosforge.core.geo.Geo
 import co.soclose.sosforge.core.geo.Place
+import co.soclose.sosforge.core.net.ApiError
+import co.soclose.sosforge.core.net.PlaceBlock
 import co.soclose.sosforge.core.net.SosEvent
 import co.soclose.sosforge.feature.common.EventRow
+import co.soclose.sosforge.ui.kit.LoadingState
 import co.soclose.sosforge.ui.kit.Overline
 import co.soclose.sosforge.ui.kit.PageHero
 import co.soclose.sosforge.ui.kit.PrimaryButton
+import co.soclose.sosforge.ui.kit.ShowMore
 import co.soclose.sosforge.ui.kit.StateBlock
+import co.soclose.sosforge.ui.kit.StatusPill
 import co.soclose.sosforge.ui.kit.TextAction
+import co.soclose.sosforge.ui.kit.Tone
 import co.soclose.sosforge.ui.kit.rememberNow
 import co.soclose.sosforge.ui.kit.twoColumns
 import co.soclose.sosforge.ui.kit.windowDp
@@ -118,6 +128,7 @@ fun PlacesScreen(onOpen: (String) -> Unit) {
                         } else {
                             near.forEach { (e, _) -> EventRow(e, now, listOf(p), selected = false, onClick = { onOpen(e.id) }) }
                         }
+                        PlaceBriefing(p)
                     }
                 }
                 if (row.size == 1 && two) Spacer(Modifier.weight(1f))
@@ -126,5 +137,107 @@ fun PlacesScreen(onOpen: (String) -> Unit) {
         item(key = "privacy") {
             Text(stringResource(R.string.places_privacy), style = Sos.type.meta, color = Sos.colors.t3, modifier = Modifier.fillMaxWidth())
         }
+    }
+}
+
+/**
+ * The place report (`GET /api/place`): 22 blocks for ONE point -- weather, forecast, wind, sea waves,
+ * level, temperature and buoy, air, pollen, drought, fire hotspots and danger, water and country
+ * risk, and six kinds of history. The backend has served it since lane "place"; no screen read it.
+ *
+ * It carries the backend's OWN honesty and this screen does not flatten it: a block that could not be
+ * fetched says why, in the server's words and in the asked language; a block that does not apply here
+ * ("at sea", "inland") says that instead of showing zero; a reading past its own `max_age_s` is
+ * marked stale; and while `complete` is false the app says a block is still being fetched rather than
+ * presenting a part as the whole.
+ */
+@Composable
+private fun PlaceBriefing(p: Place) {
+    val ctx = LocalContext.current
+    val app = ctx.app
+    val version by app.version.collectAsStateWithLifecycle()
+    val reports by app.place.collectAsStateWithLifecycle()
+    val read = reports[p.id]
+    var open by rememberSaveable(p.id) { mutableStateOf(false) }
+    val deviceNow = rememberNow(10_000L)
+
+    // asked for only when the owner opens it: a report that nobody reads still spends the budget the
+    // server rate-limits per address, and starts upstream fetches on a dozen third-party APIs
+    LaunchedEffect(open, p.id, p.lat, p.lon, p.radiusKm) {
+        if (open && !co.soclose.sosforge.ui.kit.ScreensMode.on) app.refreshPlace(p)
+    }
+    if (version?.has(co.soclose.sosforge.core.net.ApiVersion.PLACE) == false || read?.offered == false) return
+
+    Spacer(Modifier.height(Space.s))
+    Overline(stringResource(R.string.place_report_overline))
+    TextAction(stringResource(if (open) R.string.show_less else R.string.place_report_open), { open = !open })
+    if (!open) return
+
+    val r = read?.report
+    val readAt = read?.at ?: 0L
+    when {
+        read?.error != null -> Text(
+            stringResource(if (read.error == ApiError.Unreachable) R.string.place_report_unreachable else R.string.place_report_failed),
+            style = Sos.type.small, color = Sos.colors.amber,
+        )
+        r == null -> LoadingState()
+        else -> {
+            val age = readAt.takeIf { it > 0 }?.let { Fmt.age(ctx, (deviceNow - it).coerceAtLeast(0) / 1000) }
+            Text(
+                stringResource(R.string.place_report_counts, r.okCount, r.blocks.size) + (age?.let { " · $it" } ?: ""),
+                style = Sos.type.meta, color = Sos.colors.t3,
+            )
+            if (!r.complete) {
+                Text(stringResource(R.string.place_report_partial), style = Sos.type.meta, color = Sos.colors.amber)
+            }
+            r.ordered().forEach { (id, b) -> BriefingBlock(id, b, deviceNow) }
+        }
+    }
+}
+
+@Composable
+private fun BriefingBlock(id: String, b: PlaceBlock, deviceNow: Long) {
+    val ctx = LocalContext.current
+    Spacer(Modifier.height(Space.s))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(Words.placeBlock(ctx, id), style = Sos.type.small, color = Sos.colors.t1, modifier = Modifier.weight(1f))
+        val (word, tone) = when {
+            b.ok && b.stale -> R.string.place_block_stale to Tone.WATCH
+            b.ok -> R.string.place_block_ok to Tone.OK
+            b.notApplicable -> R.string.place_block_na to Tone.NEUTRAL
+            else -> R.string.place_block_missing to Tone.WATCH
+        }
+        StatusPill(stringResource(word), tone)
+    }
+    // the DATASET's own time, never our read of it, with what kind of time it is
+    b.asOfMs?.let {
+        Text(
+            Fmt.age(ctx, (deviceNow - it) / 1000) + " · " + Words.asOfKind(ctx, b.asOfKind),
+            style = Sos.type.meta, color = Sos.colors.t3,
+        )
+    }
+    if (!b.ok) {
+        // the server's own sentence, already in the language we asked for
+        b.error?.message?.takeIf { it.isNotBlank() }?.let { Text(it, style = Sos.type.meta, color = Sos.colors.t2) }
+        return
+    }
+    val lines = b.lines
+    if (lines.isEmpty()) {
+        Text(stringResource(R.string.place_block_empty), style = Sos.type.meta, color = Sos.colors.t3)
+    } else {
+        ShowMore(
+            lines.joinToString("\n") { d ->
+                Words.detailLabel(ctx, d.key) + ": " + (if (d.rows.isEmpty()) d.value else d.rows.joinToString(" | "))
+            },
+            collapsedLines = 3,
+        )
+    }
+    // the licence is a condition of using the data, so it travels with it
+    b.source?.let { s ->
+        val attribution = s.attribution?.takeIf { it.isNotBlank() } ?: s.name
+        Text(
+            listOfNotNull(attribution.takeIf { it.isNotBlank() }, s.licence?.takeIf { it.isNotBlank() }).joinToString(" · "),
+            style = Sos.type.meta, color = Sos.colors.t3,
+        )
     }
 }

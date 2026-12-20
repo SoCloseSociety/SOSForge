@@ -68,8 +68,16 @@ object Watchdog {
         closeCode == 1013 || handshakeStatus == 403 || handshakeStatus == 429 || handshakeStatus == 503
 }
 
-/** What the screen may say about the feed. LIVE is the ONLY state that shows the live pill. */
-enum class Link { LIVE, CONNECTING, RECONNECTING, BUSY, OFFLINE }
+/**
+ * What the screen may say about the feed. LIVE is the ONLY state that shows the live pill.
+ *
+ * [NOT_WANTED] is the app saying "I decided not to connect": a zoned server with no place, where
+ * opening the socket would fetch an unfiltered snapshot of about 880 KiB. 0.1.3 rendered that state as
+ * CONNECTING on the Map and the Sources screens, so two tabs said "Connecting" forever while the app
+ * had deliberately decided not to -- a direct breach of the one rule that governs this product. With a
+ * v2 server it is the DEFAULT state of a user who has added no place.
+ */
+enum class Link { LIVE, CONNECTING, RECONNECTING, BUSY, OFFLINE, NOT_WANTED }
 
 /**
  * The link state shown everywhere (the pill, the banner, the watch notification). Pure.
@@ -86,9 +94,14 @@ object LinkRules {
         everReceived: Boolean,
         networkAvailable: Boolean,
         busy: Boolean = false,
+        /** Does the app WANT a socket right now? False = it chose not to open one. */
+        wanted: Boolean = true,
     ): Link {
         val heardSinceOpen = lastMessageAt >= openedAt && lastMessageAt > 0
         if (connected && heardSinceOpen && now - lastMessageAt <= Watchdog.SILENCE_LIMIT_MS) return Link.LIVE
+        // Checked before the network and the backoff: nothing is being retried, so neither
+        // "offline" nor "retrying" would be true, and both would be a lie about this feed.
+        if (!wanted) return Link.NOT_WANTED
         if (!networkAvailable) return Link.OFFLINE
         if (busy) return Link.BUSY
         return if (everReceived) Link.RECONNECTING else Link.CONNECTING

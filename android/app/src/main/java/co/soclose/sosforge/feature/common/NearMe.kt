@@ -21,9 +21,19 @@ object NearMe {
     /** The default view: near when there is anything to be near to, the world otherwise. */
     fun defaultNear(points: List<Place>): Boolean = points.isNotEmpty()
 
-    /** Positioned: inside a point's reach. Positionless: issued for a point's country (that place said yes). */
+    /**
+     * Somewhere (a box or a point): inside a point's reach, the box measured as the AREA it is
+     * (rule 2, [Geo.distanceKm] prefers it over the centre). Nowhere: issued for a point's country
+     * (that place said yes).
+     *
+     * [SosEvent.hasArea], not `hasPosition`: the alert engine matches on the box
+     * ([AlertRules.match]), so keying this on the point alone would let an alarm name an event the
+     * Live list then hides -- the alarm and the screen must answer "near you" the same way. Today
+     * every boxed event production sends also carries a point (30 of 30 on 2026-12-20), so this
+     * changes nothing in the field yet; it is what keeps the two from parting the day one does not.
+     */
     fun isNear(e: SosEvent, points: List<Place>): Boolean =
-        if (e.hasPosition) points.any { p -> (Geo.distanceKm(p, e) ?: Double.MAX_VALUE) <= Geo.reachKm(p, e) }
+        if (e.hasArea) points.any { p -> (Geo.distanceKm(p, e) ?: Double.MAX_VALUE) <= Geo.reachKm(p, e) }
         else e.countryCode != null && points.any { it.countryWide && it.countryCode.equals(e.countryCode, ignoreCase = true) }
 
     fun near(events: List<SosEvent>, points: List<Place>): List<SosEvent> = events.filter { isNear(it, points) }

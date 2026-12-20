@@ -76,6 +76,8 @@ class WatchService : LifecycleService() {
                 Link.RECONNECTING -> R.string.watch_state_retrying
                 Link.BUSY -> R.string.watch_state_busy
                 Link.OFFLINE -> R.string.watch_state_offline
+                // the watch runs but no socket is wanted (no place): the 15 min poll is the floor
+                Link.NOT_WANTED -> R.string.watch_state_polling
             },
         )
         return "$places · $state"
