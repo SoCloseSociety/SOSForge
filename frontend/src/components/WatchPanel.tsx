@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { coarse, useStore } from '../store'
-import { ALARM_RULES, alarmText, type Alarm } from '../alarm'
+import { ALARM_RULES, COUNTRY_WIDE_DEFAULT, alarmText, type Alarm } from '../alarm'
 import { KIND_GLYPH, SEVERITY_META, kindLabel, severityLabel, type T } from '../format'
 import { showNotification } from '../notify'
 import { useAppPublished } from './GetApp'
@@ -68,6 +68,7 @@ export function WatchPanel({ alarms }: { alarms: Alarm[] }) {
   const watch = useStore((s) => s.watch)
   const setWatch = useStore((s) => s.setWatch)
   const soundOn = useStore((s) => s.soundOn)
+  const refused = useStore((s) => s.refusedIds.size)
   // nothing is checked until the feed has spoken AND the snapshot is whole,
   // and nothing is being checked while the link is down
   const loading = useStore((s) => s.snapshotRemaining > 0 || !s.received)
@@ -87,6 +88,9 @@ export function WatchPanel({ alarms }: { alarms: Alarm[] }) {
   const [draft, setDraft] = useState<Set<Kind> | null>(null)
   const [tested, setTested] = useState<'idle' | 'sent' | 'failed'>('idle')
   const [showRules, setShowRules] = useState(false)
+  /** Rule 4, per place. `null` means "not touched in this visit": the saved
+   * value, or the measured default. */
+  const [wideDraft, setWideDraft] = useState<boolean | null>(null)
   const appPublished = useAppPublished()
   /** Only the latest "Use my location" may answer (see locate). */
   const request = useRef(0)
@@ -200,6 +204,7 @@ export function WatchPanel({ alarms }: { alarms: Alarm[] }) {
     setDraft(null)
     setTested('idle')
     setShowRules(false)
+    setWideDraft(null)
   }
 
   // ---------------------------------------------------------------- step 1
@@ -252,6 +257,7 @@ export function WatchPanel({ alarms }: { alarms: Alarm[] }) {
   // ---------------------------------------------------------------- step 2
   if (!watch.kinds || editing) {
     const chosen = draft ?? new Set<Kind>(watch.kinds ?? WATCHABLE)
+    const wide = wideDraft ?? watch.countryWide ?? COUNTRY_WIDE_DEFAULT
     const toggle = (kind: Kind) => {
       if (kind === 'tsunami') return
       const next = new Set(chosen)
@@ -262,7 +268,11 @@ export function WatchPanel({ alarms }: { alarms: Alarm[] }) {
     const confirm = () => {
       // always kept, whatever the set says: see alwaysAlarms() in alarm.ts
       const final = new Set(chosen).add('tsunami')
-      setWatch({ ...watch, kinds: WATCHABLE.filter((kind) => final.has(kind)) })
+      setWatch({
+        ...watch,
+        kinds: WATCHABLE.filter((kind) => final.has(kind)),
+        countryWide: wide,
+      })
       setDraft(null)
       setEditing(false)
       setAskNow(readNotify() === 'default')
@@ -295,6 +305,26 @@ export function WatchPanel({ alarms }: { alarms: Alarm[] }) {
           })}
         </div>
         <p className="watch-note">{t('watch.what.tsunami')}</p>
+        {/* Rule 4: the alerts whose source draws no area at all (most of
+            Meteoalarm, most of the WMO aggregate). They are in the feed
+            either way; this says whether they may RING. Off by default, and
+            the note says why in one line: measured on the live aggregate,
+            such a warning is almost never national -- it is a regional one
+            whose region nobody draws, repeated once per administrative
+            area, so the country is far too coarse a match to wake someone
+            on. */}
+        <div className="watch-countrywide">
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={wide}
+            onClick={() => setWideDraft(!wide)}
+          >
+            <span aria-hidden="true">⌔</span>
+            {t('watch.countrywide')}
+          </button>
+          <p className="watch-note">{t('watch.countrywide.why')}</p>
+        </div>
         <button
           type="button"
           className="btn btn-quiet btn-more"
@@ -400,7 +430,7 @@ export function WatchPanel({ alarms }: { alarms: Alarm[] }) {
                   {severityLabel(t, alarm.event.severity)}
                 </span>
                 <span className="watch-alarm-text">
-                  <strong>{kindLabel(t, alarm.event.kind)}</strong> {alarmText(alarm)}
+                  <strong>{kindLabel(t, alarm.event.kind)}</strong> {alarmText(t, alarm)}
                 </span>
               </button>
             </li>
@@ -449,6 +479,19 @@ export function WatchPanel({ alarms }: { alarms: Alarm[] }) {
             </button>
           </li>
         )}
+        {/* The system REFUSED to show one we had something to say: a
+            permission revoked between two events. Counted and said here,
+            because a silent alarm is the one failure this product may not
+            hide. The event itself was put back in the queue, so it rings
+            again as soon as notifications are allowed. */}
+        {refused > 0 ? (
+          <li className="state state-att" role="status">
+            <span className="state-glyph" aria-hidden="true">
+              ▲
+            </span>
+            <span>{t('watch.notify.refused', { n: refused })}</span>
+          </li>
+        ) : null}
         {tested === 'failed' ? (
           <li className="state state-att" role="status">
             <span className="state-glyph" aria-hidden="true">

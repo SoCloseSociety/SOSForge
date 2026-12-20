@@ -9,6 +9,7 @@ import type {
 } from "./types";
 import { detectLang, persistLang, translate, type Lang } from "./i18n";
 import { closeNotification } from "./notify";
+import { ALARM_MAX_AGE_S, alarmsFor, rankOf } from "./alarm";
 
 const MAX_EVENTS = 1000;
 
@@ -96,6 +97,11 @@ export interface Watch {
   lon: number;
   name: string;
   kinds?: Kind[];
+  /** Alarm for the alerts this place's country carries but that no source
+   * draws an area for (rule 4 of spec-alert-rules-round3.md). Absent means
+   * the default, which is OFF and measured: see `COUNTRY_WIDE_DEFAULT` in
+   * alarm.ts. They are in the FEED either way; this is only about ringing. */
+  countryWide?: boolean;
 }
 
 /** What the feed and the map show: around the reader, or the whole world. */
@@ -167,6 +173,30 @@ interface State {
    * (the watch panel) mounts and unmounts with the phone filter sheet: every
    * opening forgot it and the whole last hour alarmed again. */
   alarmed: Map<string, number | null>;
+  /** the EVENT time each alarmed id was remembered at: what the 2000-entry
+   * cap evicts by (rule 12), so a still-running alert is not pushed out by
+   * a week of quakes and rung again. */
+  alarmedAt: Map<string, number>;
+  /** ids the server PURGED. A retired id never alarms again, even when its
+   * source re-lists it (rule 11). */
+  retired: Set<string>;
+  /** when each alarm of the rolling hour was handed to the system (rule 9) */
+  notifyLog: number[];
+  /** The events the system REFUSED to announce -- a permission revoked
+   * between two events, or never granted. Counted and said in place in the
+   * watch panel: a silent alarm is the one failure this product may not
+   * hide, and Android counts these in its own settings too.
+   *
+   * Kept as a SET of ids, not as a tally, for two reasons: the alarm runs
+   * once a second, so a tally would climb by one a second for as long as
+   * the permission is denied; and the ids are what lets the alarm offer
+   * them again the moment notifications are allowed. Not persisted -- a new
+   * page asks the browser itself. */
+  refusedIds: Set<string>;
+  /** has the first COMPLETE snapshot of this page session been absorbed as
+   * history yet (rule 8)? Until it has, what is already running alarms for
+   * nothing: it was running before the reader arrived. */
+  baselined: boolean;
   /** snapshot events still on their way (`snapshot.more`, then each chunk's
    * `remaining`). While above zero, nothing on screen may claim the picture
    * is complete: no "no event", no final count. */
@@ -203,11 +233,24 @@ interface State {
   /** the reader pressed "Near me": switch, and ask for the position now */
   requestNearMe: () => void;
   setWatch: (watch: State["watch"]) => void;
-  /** remember what rang, at which rank (the highest wins) */
-  markAlarmed: (rung: { id: string; rank: number }[]) => void;
+  /** remember what rang, at which rank (the highest wins). `at` is the
+   * event time the eviction order reads (rule 12); absent, now. */
+  markAlarmed: (rung: { id: string; rank: number; at?: number }[]) => void;
   /** No longer concerns the watched place: forgotten, so it rings again if
    * it comes back in reach. */
   forgetAlarmed: (ids: string[]) => void;
+  /** Record that N alarms were handed to the system just now (rule 9). */
+  recordAlarms: (count: number, now?: number) => void;
+  /** The system refused to announce this event: remembered once, however
+   * many times the alarm tries. */
+  recordRefusal: (id: string) => void;
+  /** Notifications are allowed again: everything the browser refused is
+   * forgotten, so it rings on the next pass. */
+  retryRefused: () => void;
+  /** Rule 8: absorb what is already running as HISTORY -- remembered at its
+   * current rank, rung for nothing. Called when a place is newly armed and
+   * when the first complete snapshot of the session lands. */
+  baseline: (watch: Watch | null, events: SosEvent[], now?: number) => void;
   setLang: (lang: Lang) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
@@ -296,6 +339,7 @@ function loadWatch(): Watch | null {
         ALL_KINDS.includes(k as Kind),
       );
     }
+    if (typeof saved.countryWide === "boolean") watch.countryWide = saved.countryWide;
     return watch;
   } catch {
     return null;
@@ -312,8 +356,36 @@ function saveWatch(watch: Watch | null): void {
 }
 
 const ALARMED_KEY = "sosforge.alarmed";
-/** Enough for weeks of alarms at one place; the oldest ids go first. */
-const ALARMED_MAX = 500;
+/** Rule 12 of spec-alert-rules-round3.md. 500 was not enough: a heat wave
+ * running for days rang once, and 500 newer insertions later its id had
+ * fallen out of the window and it rang again. */
+const ALARMED_MAX = 2000;
+
+/** Ids the server PURGED, which must never alarm again (rule 11).
+ *
+ * A purge used to forget the id entirely, so a source that re-lists its
+ * event produced one "Ended" follow-up AND one fresh "take cover" per
+ * cycle. CLAUDE.md records the pattern for JMA tsunami: two forecasts
+ * "purged by every sweep and put back by the next poll ... announced to
+ * every open tab as new events every five minutes". */
+const RETIRED_KEY = "sosforge.retired";
+const RETIRED_MAX = 2000;
+
+/** Rule 12's prune. An alarm memory older than this is dropped whatever the
+ * cap says. The trade is named: an alert in force for more than a week (a
+ * volcano level, a drought) can announce itself once more after it, which
+ * is a far smaller defect than the 500-entry cap it replaces -- and it is
+ * the figure the other three surfaces prune on. */
+const PRUNE_MS = 7 * 86_400_000;
+
+/** When each notification was handed to the system, for the rolling-hour
+ * rate limit (rule 9). Persisted: a reload is not a fresh hour. */
+const NOTIFY_LOG_KEY = "sosforge.notifylog";
+/** At most this many alarms per rolling hour. Beyond it they are COALESCED
+ * into one digest, never dropped silently -- and an `extreme` is never
+ * coalesced. */
+export const ALARM_RATE_PER_HOUR = 12;
+const RATE_WINDOW_MS = 3_600_000;
 
 /** What already rang, and at which RANK, survives a reload too.
  *
@@ -326,34 +398,133 @@ const ALARMED_MAX = 500;
  * heat wave): without the persistence, every reload of the tab rang it again.
  * The old format (ids only) loads with an UNKNOWN rank (null): the first
  * look at the event records its rank without ringing. */
-function loadAlarmed(): Map<string, number | null> {
+function loadAlarmed(): { alarmed: Map<string, number | null>; alarmedAt: Map<string, number> } {
+  const alarmed = new Map<string, number | null>();
+  const alarmedAt = new Map<string, number>();
   try {
     const saved = JSON.parse(localStorage.getItem(ALARMED_KEY) ?? "[]");
-    const out = new Map<string, number | null>();
-    if (!Array.isArray(saved)) return out;
+    if (!Array.isArray(saved)) return { alarmed, alarmedAt };
     for (const entry of saved) {
-      if (typeof entry === "string") out.set(entry, null);
+      if (typeof entry === "string") alarmed.set(entry, null);
       // [id, null] is an old-format id saved again before its rank was seen:
       // still remembered, or it rang again at the next reload (review of PR #5)
       else if (
         Array.isArray(entry) &&
         typeof entry[0] === "string" &&
         (typeof entry[1] === "number" || entry[1] === null)
-      )
-        out.set(entry[0], entry[1]);
+      ) {
+        alarmed.set(entry[0], entry[1]);
+        // [id, rank, at]: the third element is the event time the eviction
+        // order and the 7-day prune read (rule 12). The two older formats
+        // carry none, and are taken as CURRENT rather than as ancient: we
+        // do not know when they rang, and guessing "long ago" would prune a
+        // memory whose whole job is to stop an alert ringing twice.
+        alarmedAt.set(
+          entry[0],
+          typeof entry[2] === "number" && Number.isFinite(entry[2]) ? entry[2] : Date.now(),
+        );
+      }
     }
-    return out;
+    return { alarmed, alarmedAt };
   } catch {
-    return new Map();
+    return { alarmed: new Map(), alarmedAt: new Map() };
   }
 }
 
-function saveAlarmed(rung: Map<string, number | null>): void {
+/** Rule 12: the cap drops the entries whose EVENT is oldest, not the ones
+ * inserted longest ago. An alert still running must not fall out of memory
+ * and ring again, and insertion order said nothing about that -- a warning
+ * in force for a week was pushed out by a week of quakes.
+ *
+ * For an `ongoing` event the time recorded is the moment it was last seen
+ * alarm-worthy, not its onset: an alert that is still running is current,
+ * whatever date it started on. */
+function evictAlarmed(
+  alarmed: Map<string, number | null>,
+  alarmedAt: Map<string, number>,
+  now = Date.now(),
+): void {
+  for (const [id, at] of alarmedAt) {
+    if (now - at > PRUNE_MS) {
+      alarmed.delete(id);
+      alarmedAt.delete(id);
+    }
+  }
+  if (alarmed.size <= ALARMED_MAX) return;
+  const order = [...alarmed.keys()].sort(
+    (a, b) => (alarmedAt.get(a) ?? 0) - (alarmedAt.get(b) ?? 0),
+  );
+  for (const id of order.slice(0, alarmed.size - ALARMED_MAX)) {
+    alarmed.delete(id);
+    alarmedAt.delete(id);
+  }
+}
+
+/** The time rule 12 orders an alarmed id by. An `ongoing` alert is CURRENT,
+ * whatever date it started on, so it keeps `now`; everything else keeps its
+ * own instant, and a future-dated warning keeps that future instant (it is
+ * the most current thing in the memory until it starts). */
+export function baselineTime(event: SosEvent, now: number): number {
+  if (event.ongoing) return now;
+  const own = Date.parse(event.updated_at ?? event.time);
+  return Number.isFinite(own) ? own : now;
+}
+
+function saveAlarmed(
+  rung: Map<string, number | null>,
+  at: Map<string, number>,
+): void {
   try {
-    localStorage.setItem(ALARMED_KEY, JSON.stringify([...rung].slice(-ALARMED_MAX)));
+    localStorage.setItem(
+      ALARMED_KEY,
+      JSON.stringify([...rung].map(([id, rank]) => [id, rank, at.get(id) ?? 0])),
+    );
   } catch {
     /* private mode: alarms may repeat after a reload, nothing worse */
   }
+}
+
+function loadIdSet(key: string): Set<string> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveIdSet(key: string, ids: Set<string>, max: number): void {
+  try {
+    localStorage.setItem(key, JSON.stringify([...ids].slice(-max)));
+  } catch {
+    /* private mode: a retired id may ring once more after a reload */
+  }
+}
+
+function loadNotifyLog(): number[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NOTIFY_LOG_KEY) ?? "[]");
+    if (!Array.isArray(saved)) return [];
+    const cutoff = Date.now() - RATE_WINDOW_MS;
+    return saved.filter((at) => typeof at === "number" && at > cutoff);
+  } catch {
+    return [];
+  }
+}
+
+function saveNotifyLog(log: number[]): void {
+  try {
+    localStorage.setItem(NOTIFY_LOG_KEY, JSON.stringify(log));
+  } catch {
+    /* private mode: the hour restarts on a reload, which can only be
+       generous, never silent */
+  }
+}
+
+/** The alarms of the last rolling hour, the older ones dropped. */
+export function recentAlarms(log: readonly number[], now: number): number[] {
+  const cutoff = now - RATE_WINDOW_MS;
+  return log.filter((at) => at > cutoff);
 }
 
 /** Filters survive a reload: coming back to the page and finding
@@ -451,6 +622,25 @@ export function promptAlreadyShown(): boolean {
 }
 
 const SAVED_SCOPE = loadScope();
+const SAVED_ALARMED = loadAlarmed();
+
+/** Rule 8, the launch half: the first COMPLETE snapshot of this page session
+ * is history for the watched place.
+ *
+ * Only the first, and only of the SESSION. A later reconnection does NOT
+ * baseline again, on purpose: the alarm memory from before the outage is
+ * still here, so what already rang stays silent anyway, and anything in the
+ * new snapshot that did not ring arrived WHILE the link was down -- it is
+ * news the reader has not seen. Baselining every reconnection would make a
+ * tab that reconnects on every tab resume -- which phones do -- silent about
+ * everything but what lands while it happens to be watching. */
+function absorbFirstSnapshot(get: () => State, now: number): void {
+  const state = get();
+  if (state.baselined || state.snapshotRemaining > 0) return;
+  // No place armed: there is nothing to absorb, and arming one later
+  // baselines itself (setWatch).
+  state.baseline(state.watch, state.events, now);
+}
 // The position is NEVER restored from a previous visit: the reader may have
 // moved, and a view centred on where they were would be a guess presented
 // as their location (owner: nothing may be fake). Near me waits for a real
@@ -484,7 +674,11 @@ export const useStore = create<State>((set, get) => ({
   fresh: new Set(),
   focus: null,
   watch: loadWatch(),
-  alarmed: loadAlarmed(),
+  ...SAVED_ALARMED,
+  retired: loadIdSet(RETIRED_KEY),
+  notifyLog: loadNotifyLog(),
+  refusedIds: new Set(),
+  baselined: false,
   snapshotRemaining: 0,
   scope: SAVED_SCOPE.scope,
   here: null,
@@ -576,31 +770,107 @@ export const useStore = create<State>((set, get) => ({
       // what rang for the old place is about the old place: off the tray
       for (const id of get().alarmed.keys()) void closeNotification(id);
       const alarmed = new Map<string, number | null>();
-      saveAlarmed(alarmed);
-      set({ watch, alarmed });
+      const alarmedAt = new Map<string, number>();
+      saveAlarmed(alarmed, alarmedAt);
+      set({ watch, alarmed, alarmedAt });
+      // Rule 8: the first read of a NEW place is history. Pressing "Use my
+      // location" in a region with running severe warnings used to deliver
+      // one notification per warning, at once, with no rate limit. What is
+      // already in the buffer was already running before this place existed.
+      if (watch) get().baseline(watch, get().events);
     } else {
       set({ watch });
+      // Rule 8 again, for the switch rather than the place: turning the
+      // no-area alerts ON must not ring for every warning already in force
+      // in this country. What is running when the switch is thrown was
+      // running before it was thrown.
+      if (watch?.countryWide && !previous?.countryWide) {
+        get().baseline(watch, get().events);
+      }
     }
   },
   markAlarmed: (rung) => {
     if (rung.length === 0) return;
     const alarmed = new Map(get().alarmed);
-    for (const { id, rank } of rung) {
+    const alarmedAt = new Map(get().alarmedAt);
+    const now = Date.now();
+    for (const { id, rank, at } of rung) {
       const before = alarmed.get(id) ?? -1;
-      // re-inserted at the end, so the cap drops the oldest
       alarmed.delete(id);
       alarmed.set(id, Math.max(before, rank));
+      alarmedAt.set(id, at ?? now);
     }
-    saveAlarmed(alarmed);
-    set({ alarmed });
+    evictAlarmed(alarmed, alarmedAt);
+    saveAlarmed(alarmed, alarmedAt);
+    set({ alarmed, alarmedAt });
   },
   forgetAlarmed: (ids) => {
     const current = get().alarmed;
     if (!ids.some((id) => current.has(id))) return;
     const alarmed = new Map(current);
-    for (const id of ids) alarmed.delete(id);
-    saveAlarmed(alarmed);
-    set({ alarmed });
+    const alarmedAt = new Map(get().alarmedAt);
+    for (const id of ids) {
+      alarmed.delete(id);
+      alarmedAt.delete(id);
+    }
+    saveAlarmed(alarmed, alarmedAt);
+    set({ alarmed, alarmedAt });
+  },
+  recordAlarms: (count, now = Date.now()) => {
+    if (count <= 0) return;
+    const log = recentAlarms(get().notifyLog, now);
+    for (let i = 0; i < count; i += 1) log.push(now);
+    saveNotifyLog(log);
+    set({ notifyLog: log });
+  },
+  recordRefusal: (id) => {
+    if (get().refusedIds.has(id)) return;
+    set((s) => ({ refusedIds: new Set(s.refusedIds).add(id) }));
+  },
+  retryRefused: () => {
+    const ids = [...get().refusedIds];
+    if (ids.length === 0) return;
+    set({ refusedIds: new Set() });
+    get().forgetAlarmed(ids);
+  },
+  baseline: (watch, events, now = Date.now()) => {
+    set({ baselined: true });
+    if (!watch || events.length === 0) return;
+    const already = alarmsFor(
+      events,
+      watch.lat,
+      watch.lon,
+      ALARM_MAX_AGE_S,
+      now,
+      watch.kinds,
+      // The widest reading of "already running": country-wide included,
+      // whatever this place has asked for. Turning the option ON later must
+      // not then ring for a warning that was already in force when it was
+      // turned on.
+      { countries: null, countryWide: true },
+    );
+    // Country-wide matching needs the country table, which is loaded lazily
+    // and may not be in yet; `countries: null` above matches nothing, so
+    // positionless events are baselined separately, by severity alone.
+    const positionless = events.filter(
+      (e) =>
+        e.lat === null &&
+        e.lon === null &&
+        !e.bbox &&
+        SEVERITY_RANK[e.severity] >= SEVERITY_RANK.severe,
+    );
+    get().markAlarmed([
+      ...already.map((alarm) => ({
+        id: alarm.event.id,
+        rank: rankOf(alarm.event),
+        at: baselineTime(alarm.event, now),
+      })),
+      ...positionless.map((event) => ({
+        id: event.id,
+        rank: rankOf(event),
+        at: baselineTime(event, now),
+      })),
+    ]);
   },
   setLang: (lang) => {
     persistLang(lang);
@@ -625,6 +895,7 @@ export const useStore = create<State>((set, get) => ({
         snapshotRemaining: Math.max(0, Number(message.more) || 0),
         received: true,
       });
+      absorbFirstSnapshot(get, now);
       return;
     }
 
@@ -645,6 +916,7 @@ export const useStore = create<State>((set, get) => ({
           snapshotRemaining: Math.max(0, Number(message.remaining) || 0),
         };
       });
+      absorbFirstSnapshot(get, now);
       return;
     }
 
@@ -662,12 +934,30 @@ export const useStore = create<State>((set, get) => ({
 
     if (message.type === "purge") {
       const gone = new Set(message.ids);
+      // Rule 11: the server lifted, cancelled or expired these. What rang
+      // for one comes off the tray, and the id is RETIRED -- never alarmed
+      // for again, even if its source re-lists it on the next poll. It used
+      // to be forgotten instead, so the JMA-tsunami purge-and-re-add cycle
+      // produced one "Ended" and one fresh "take cover" every five minutes.
+      const retired = new Set(get().retired);
+      const alarmed = get().alarmed;
+      for (const id of message.ids) {
+        retired.add(id);
+        if (alarmed.has(id)) void closeNotification(id);
+      }
+      while (retired.size > RETIRED_MAX) {
+        const oldest = retired.values().next().value;
+        if (oldest === undefined) break;
+        retired.delete(oldest);
+      }
+      saveIdSet(RETIRED_KEY, retired, RETIRED_MAX);
       set((s) => ({
         events: s.events.filter((e) => !gone.has(e.id)),
         // a selected event that just disappeared must not keep the detail
         // panel open on something that no longer exists
         selected: s.selected && gone.has(s.selected) ? null : s.selected,
         fresh: new Set([...s.fresh].filter((id) => !gone.has(id))),
+        retired,
         lastMessageAt: now,
       }));
       return;

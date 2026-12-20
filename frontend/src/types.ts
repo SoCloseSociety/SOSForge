@@ -25,6 +25,12 @@ export interface SosEvent {
   updated_at: string | null;
   lat: number | null;
   lon: number | null;
+  /** The EXTENT of an area warning when its source draws one (NWS, WMO CAP,
+   * UK Meteoalarm, ash): [west, south, east, north], west > east across the
+   * antimeridian. lat/lon stay its centre, for the map; a distance from a
+   * place must be measured to this box, not to the centre. Null for a point
+   * (an older server omits it). */
+  bbox?: [number, number, number, number] | null;
   depth_km: number | null;
   magnitude: number | null;
   mag_type: string | null;
@@ -89,6 +95,82 @@ export interface SosEvent {
     | null;
   cluster_id: string | null;
   revision: number;
+
+  // ------------------------------------------------------------------
+  // Added by the round-3 alerting work (spec-alert-rules-round3.md).
+  // Every field below is OPTIONAL on purpose: an older server omits them
+  // all, and nothing here may throw on a missing one.
+  // ------------------------------------------------------------------
+
+  /** CAP `status`. `Test`, `Exercise`, `Draft` and `System` are the issuer
+   * saying "this is not a real alert": refused by rule 6, on every surface. */
+  status?: string | null;
+  /** JMA EEW drill flag: a training message must never alarm, whatever its
+   * magnitude. */
+  is_training?: boolean | null;
+  /** JMA EEW cancellation: the warning was withdrawn by its issuer. */
+  is_cancel?: boolean | null;
+
+  /** Everything a source publishes that has no field of its own: GDACS
+   * population exposure, NWS impact tags, the aftershock probability table,
+   * ash plume height, NHC central pressure, the CAP ranks verbatim, PAGER.
+   *
+   * Read TOLERANTLY. Every key is optional, an unknown key is ignored, and
+   * the panel must render with `details` absent, `{}` or half filled: the
+   * server that fills it is newer than the browser that reads it, and the
+   * reverse happens too. */
+  details?: EventDetails | null;
+}
+
+/** One labelled number or string from `details`, as a source published it.
+ * `unit` and `label` come from the server because only the server knows what
+ * the source called it; the dictionary translates what it knows and shows
+ * the server's own words for the rest. */
+export interface DetailItem {
+  /** stable key, for the dictionary (`detail.item.<key>`) */
+  key?: string | null;
+  /** the server's own label, shown when the dictionary has no entry */
+  label?: string | null;
+  value?: string | number | boolean | null;
+  unit?: string | null;
+}
+
+/** The aftershock forecast table, as USGS publishes it: one row per
+ * magnitude, the probability of at least one such event in the window. */
+export interface AftershockRow {
+  magnitude?: number | null;
+  /** 0..1, NOT a percentage: the renderer multiplies */
+  probability?: number | null;
+  /** expected count, when the source gives one */
+  expected?: number | null;
+  /** the window the row is about ("1 week") */
+  window?: string | null;
+}
+
+export interface EventDetails {
+  /** How many people live inside which shaking band (GDACS, PAGER). */
+  exposure?: DetailItem[] | null;
+  /** NWS impact tags: maxWindGust, maxHailSize, tornadoDetection, ... */
+  impact?: DetailItem[] | null;
+  /** The CAP ranks verbatim, never re-interpreted: severity, urgency,
+   * certainty as the issuer wrote them. */
+  cap?: DetailItem[] | null;
+  /** Anything else the source published, already labelled. */
+  other?: DetailItem[] | null;
+  /** USGS PAGER alert level: green, yellow, orange, red. A fatality and
+   * loss estimate, not a severity: never mapped onto our own scale. */
+  pager?: string | null;
+  /** Ash plume: the top of the cloud, in feet, as the SIGMET gives it. */
+  ash_top_ft?: number | null;
+  ash_base_ft?: number | null;
+  /** NHC central pressure, in hPa: the one number that ranks a cyclone
+   * better than its category. */
+  central_pressure_hpa?: number | null;
+  max_wind_kt?: number | null;
+  /** The aftershock probability table, when the source publishes one. */
+  aftershocks?: AftershockRow[] | null;
+  /** Where intensity came from, when more than one source measured it. */
+  intensity_source?: string | null;
 }
 
 export interface Stats {

@@ -12,6 +12,7 @@ import {
   severityLabel,
 } from "../format";
 import type {
+  DetailItem,
   GuidanceLine,
   GuidancePhase as Phase,
   KindGuidance,
@@ -96,6 +97,173 @@ function GuidancePhase({
 }
 
 const PHASES: Phase[] = ["before", "during", "after"];
+
+/** One labelled value from `details`, read TOLERANTLY.
+ *
+ * The dictionary translates the keys it knows (`detail.item.<key>`); for
+ * everything else the server's own label stands, because only the server
+ * knows what the source called it. An item with no value at all is not
+ * rendered: an empty row says "we measured nothing", which is not the same
+ * as "nobody published it". */
+function DetailRows({ items, t }: { items: DetailItem[]; t: (key: string) => string }) {
+  const usable = items.filter(
+    (item) => item.value !== null && item.value !== undefined && item.value !== "",
+  );
+  if (usable.length === 0) return null;
+  return (
+    <dl className="detail-rows">
+      {usable.map((item, index) => {
+        const key = item.key ?? "";
+        const translated = key ? t(`detail.item.${key}`) : "";
+        const label =
+          translated && translated !== `detail.item.${key}`
+            ? translated
+            : (item.label ?? key);
+        return (
+          <div className="detail-row" key={`${key}-${index}`}>
+            <dt>{label}</dt>
+            <dd>
+              {String(item.value)}
+              {item.unit ? ` ${item.unit}` : ""}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+/** A named group of `details` rows, or nothing at all. */
+function DetailGroup({
+  title,
+  items,
+  t,
+}: {
+  title: string;
+  items: DetailItem[] | null | undefined;
+  t: (key: string) => string;
+}) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const rows = <DetailRows items={items} t={t} />;
+  if (rows === null) return null;
+  return (
+    <div className="detail-group">
+      <h5>{title}</h5>
+      {rows}
+    </div>
+  );
+}
+
+/** Everything the sources publish that has no field of its own.
+ *
+ * The server routes it into `details`; an older server sends none of it and
+ * this renders nothing at all. The FIRST group is open -- it is the one that
+ * says something about this event -- and the rest wait behind "Show more",
+ * because a card that scrolls past the instruction has buried the
+ * instruction.
+ *
+ * Nothing here is interpreted. The CAP ranks are the issuer's own words, the
+ * PAGER level is a USGS loss estimate and not a severity, and a probability
+ * is printed with the window it is about: a number without its window is a
+ * different number. */
+function Details({ event }: { event: SosEvent }) {
+  const t = useStore((s) => s.t);
+  const [all, setAll] = useState(false);
+  const details = event.details;
+  if (!details || typeof details !== "object") return null;
+
+  const headline: DetailItem[] = [];
+  if (details.pager) {
+    headline.push({ key: "pager", label: t("detail.pager"), value: details.pager });
+  }
+  if (typeof details.central_pressure_hpa === "number") {
+    headline.push({
+      key: "central_pressure",
+      label: t("detail.pressure"),
+      value: details.central_pressure_hpa,
+      unit: "hPa",
+    });
+  }
+  if (typeof details.max_wind_kt === "number") {
+    headline.push({
+      key: "max_wind",
+      label: t("detail.wind"),
+      value: details.max_wind_kt,
+      unit: "kt",
+    });
+  }
+  if (typeof details.ash_top_ft === "number") {
+    headline.push({
+      key: "ash_top",
+      label: t("detail.ash"),
+      value:
+        typeof details.ash_base_ft === "number"
+          ? `${details.ash_base_ft} -- ${details.ash_top_ft}`
+          : details.ash_top_ft,
+      unit: "ft",
+    });
+  }
+  if (details.intensity_source) {
+    headline.push({
+      key: "intensity_source",
+      label: t("detail.intensity.source"),
+      value: details.intensity_source,
+    });
+  }
+
+  const aftershocks = (Array.isArray(details.aftershocks) ? details.aftershocks : []).filter(
+    (row) => typeof row?.magnitude === "number" && typeof row?.probability === "number",
+  );
+
+  const groups = [
+    { key: "headline", title: t("detail.more"), items: headline },
+    { key: "impact", title: t("detail.impact"), items: details.impact },
+    { key: "exposure", title: t("detail.exposure"), items: details.exposure },
+    { key: "cap", title: t("detail.cap"), items: details.cap },
+    { key: "other", title: t("detail.other"), items: details.other },
+  ].filter((group) => Array.isArray(group.items) && group.items.length > 0);
+
+  if (groups.length === 0 && aftershocks.length === 0) return null;
+  const shown = all ? groups : groups.slice(0, 1);
+  const hidden = groups.length - shown.length + (aftershocks.length > 0 ? 1 : 0);
+
+  return (
+    <section className="live-details" aria-labelledby="live-details-title">
+      <h4 id="live-details-title">{t("detail.more")}</h4>
+      {shown.map((group) => (
+        <DetailGroup key={group.key} title={group.title} items={group.items} t={t} />
+      ))}
+      {all && aftershocks.length > 0 ? (
+        <div className="detail-group detail-aftershocks">
+          <h5>{t("detail.aftershocks")}</h5>
+          <ul>
+            {aftershocks.map((row, index) => (
+              <li key={`${row.magnitude}-${index}`}>
+                {t("detail.aftershocks.row", {
+                  m: (row.magnitude as number).toFixed(1),
+                  // a probability is 0..1 at the source: shown as a
+                  // percentage, never printed raw next to a magnitude
+                  p: Math.round((row.probability as number) * 100),
+                  window: row.window ?? "--",
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {hidden > 0 ? (
+        <button
+          type="button"
+          className="btn btn-quiet btn-more"
+          aria-expanded={all}
+          onClick={() => setAll((v) => !v)}
+        >
+          {all ? t("more.hide") : t("more.show")}
+        </button>
+      ) : null}
+    </section>
+  );
+}
 
 /** Before / during / after, opened on the phase that matters NOW for this
  * event (`currentPhase`): a warning ahead of its onset opens on "before", a
@@ -328,6 +496,11 @@ export function LivePanel({ event, now }: { event: SosEvent; now: number }) {
         <dt>{t("detail.source")}</dt>
         <dd>{SOURCE_LABEL[event.source] ?? serverLabel ?? event.source}</dd>
       </dl>
+
+      {/* Everything else the sources published for this event, which used
+          to be dropped on the floor. Keyed on the id so opening a second
+          event does not inherit the first one's "Show more". */}
+      <Details key={event.id} event={event} />
 
       {/* Below the instruction, and collapsed: it is context, not an
           instruction, and it can run to a thousand characters. */}

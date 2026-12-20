@@ -1,0 +1,394 @@
+{
+  "area": {
+    "box_wins_over_point": true,
+    "earth_radius_km": 6371.0088,
+    "inside_box_distance_km": 0.0,
+    "nearest_point": "clamp latitude and longitude separately",
+    "wrap_antimeridian": true
+  },
+  "country_wide": {
+    "applies_when": "distance_km is null",
+    "default_enabled": false,
+    "measured": "events-2026-10-26.jsonl, 1199 distinct events over 30 min: 262 positionless, 35 past this gate, 23 of them stamped US and every one an NWS Bering Sea or Aleutian marine zone product (21 other/severe, 2 cyclone/extreme). The per-kind floor does not close the Los Angeles false alarms, so it ships off.",
+    "min_rank": 3
+  },
+  "escalation": {
+    "compare_against": "the highest promoted rank ever announced for this event",
+    "promoted_rank": "severity_rank + tsunami_promotion if tsunami else severity_rank",
+    "strictly_greater": true,
+    "tsunami_promotion": 0.5
+  },
+  "first_read_is_history": true,
+  "generated_from": "backend/app/alert_rules.py",
+  "memory": {
+    "bounds": {
+      "alarmed": 2000,
+      "retired": 2000,
+      "seen_below_threshold": 3000
+    },
+    "evict_by": "event_time",
+    "prune_days": 7
+  },
+  "quiet_hours": {
+    "default_enabled": false,
+    "end": "07:00",
+    "never_held_rank": 4,
+    "release_on_window_end": true,
+    "start": "23:00"
+  },
+  "rate_limit": {
+    "beyond_limit": "coalesce into one digest, never drop silently",
+    "max_per_window": 12,
+    "never_coalesced_rank": 4,
+    "window_seconds": 3600.0
+  },
+  "reach": {
+    "default_place_radius_km": 300.0,
+    "earthquake_hazard_reach": "felt_radius_km, which is 0 for a null magnitude so the owner's radius decides alone",
+    "felt_radius": {
+      "base_km": 10.0,
+      "checkpoints": [
+        {
+          "depth_km": null,
+          "km": 67.6,
+          "magnitude": 4.0
+        },
+        {
+          "depth_km": null,
+          "km": 109.0,
+          "magnitude": 4.5
+        },
+        {
+          "depth_km": null,
+          "km": 175.8,
+          "magnitude": 5.0
+        },
+        {
+          "depth_km": null,
+          "km": 457.0,
+          "magnitude": 6.0
+        },
+        {
+          "depth_km": null,
+          "km": 1188.1,
+          "magnitude": 7.0
+        },
+        {
+          "depth_km": null,
+          "km": 1915.8,
+          "magnitude": 7.5
+        },
+        {
+          "depth_km": null,
+          "km": 2000.0,
+          "magnitude": 8.0
+        },
+        {
+          "depth_km": 600.0,
+          "km": 639.8,
+          "magnitude": 6.0
+        },
+        {
+          "depth_km": 10.0,
+          "km": 26.0,
+          "magnitude": 3.0
+        }
+      ],
+      "deep_factor": 1.4,
+      "deep_km": 70.0,
+      "formula": "min(base_km * growth ** (M - pivot_magnitude), max_km), times deep_factor when depth_km > deep_km",
+      "growth": 2.6,
+      "max_km": 2000.0,
+      "null_magnitude_km": 0.0,
+      "pivot_magnitude": 2.0
+    },
+    "formula": "min(max(place.radius_km, hazard_reach_km), reach_ceiling_km)",
+    "hazard_reach_default_km": 0.0,
+    "hazard_reach_km": {
+      "avalanche": 30.0,
+      "cyclone": 500.0,
+      "earthquake": null,
+      "tsunami": 1000.0,
+      "volcano": 300.0
+    },
+    "matrix": [
+      {
+        "depth_km": null,
+        "kind": "avalanche",
+        "magnitude": null,
+        "place_radius_km": 300.0,
+        "reach_km": 30.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "avalanche",
+        "magnitude": null,
+        "place_radius_km": 1000.0,
+        "reach_km": 30.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "landslide",
+        "magnitude": null,
+        "place_radius_km": 300.0,
+        "reach_km": 60.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "landslide",
+        "magnitude": null,
+        "place_radius_km": 1000.0,
+        "reach_km": 60.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "flood",
+        "magnitude": null,
+        "place_radius_km": 50.0,
+        "reach_km": 50.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "heat",
+        "magnitude": null,
+        "place_radius_km": 50.0,
+        "reach_km": 50.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "volcano",
+        "magnitude": null,
+        "place_radius_km": 600.0,
+        "reach_km": 600.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "volcano",
+        "magnitude": null,
+        "place_radius_km": 50.0,
+        "reach_km": 300.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "cyclone",
+        "magnitude": null,
+        "place_radius_km": 300.0,
+        "reach_km": 500.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "cyclone",
+        "magnitude": null,
+        "place_radius_km": 50.0,
+        "reach_km": 500.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "tsunami",
+        "magnitude": null,
+        "place_radius_km": 50.0,
+        "reach_km": 1000.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "space_weather",
+        "magnitude": null,
+        "place_radius_km": 50.0,
+        "reach_km": 50.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": 10.0,
+        "kind": "earthquake",
+        "magnitude": 3.0,
+        "place_radius_km": 300.0,
+        "reach_km": 300.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "earthquake",
+        "magnitude": 7.0,
+        "place_radius_km": 50.0,
+        "reach_km": 1188.1,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "earthquake",
+        "magnitude": 5.0,
+        "place_radius_km": 300.0,
+        "reach_km": 300.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "earthquake",
+        "magnitude": null,
+        "place_radius_km": 300.0,
+        "reach_km": 300.0,
+        "tsunami": false
+      },
+      {
+        "depth_km": null,
+        "kind": "earthquake",
+        "magnitude": 4.0,
+        "place_radius_km": 300.0,
+        "reach_km": 1000.0,
+        "tsunami": true
+      },
+      {
+        "depth_km": null,
+        "kind": "earthquake",
+        "magnitude": 7.8,
+        "place_radius_km": 300.0,
+        "reach_km": 2000.0,
+        "tsunami": true
+      },
+      {
+        "depth_km": null,
+        "kind": "earthquake",
+        "magnitude": 7.8,
+        "place_radius_km": 50.0,
+        "reach_km": 2000.0,
+        "tsunami": true
+      },
+      {
+        "depth_km": null,
+        "kind": "landslide",
+        "magnitude": null,
+        "place_radius_km": 50.0,
+        "reach_km": 1000.0,
+        "tsunami": true
+      }
+    ],
+    "place_radius_choices_km": [
+      50.0,
+      100.0,
+      300.0,
+      600.0,
+      1000.0
+    ],
+    "place_radius_is_a_floor_the_hazard_may_raise": true,
+    "reach_ceiling_default_km": null,
+    "reach_ceiling_km": {
+      "avalanche": 30.0,
+      "landslide": 60.0
+    },
+    "rows_combine": "max of the hazard rows that apply",
+    "tsunami_flag_raises_never_narrows": true,
+    "tsunami_flag_reach_km": 1000.0
+  },
+  "recency": {
+    "age_clamped_to_zero_below": 0.0,
+    "clock": "server",
+    "is_news": "ongoing or breaking or escalated or age_seconds <= news_seconds",
+    "news_seconds": 3600.0
+  },
+  "refusals": {
+    "cap_status": [
+      "test",
+      "exercise",
+      "draft",
+      "system"
+    ],
+    "expired": "expires is not null and expires <= now",
+    "flags": [
+      "is_training",
+      "is_cancel"
+    ],
+    "response_types": [
+      "allclear"
+    ],
+    "sources": [
+      "drill"
+    ],
+    "title_prefix": "[DRILL]"
+  },
+  "severity": {
+    "ladder": [
+      "info",
+      "minor",
+      "moderate",
+      "severe",
+      "extreme"
+    ],
+    "ranks": {
+      "extreme": 4,
+      "info": 0,
+      "minor": 1,
+      "moderate": 2,
+      "severe": 3
+    }
+  },
+  "severity_floor": {
+    "by_kind": {
+      "air_quality": 4,
+      "avalanche": 2,
+      "cold": 4,
+      "cyclone": 3,
+      "drought": 4,
+      "earthquake": 2,
+      "flood": 3,
+      "heat": 4,
+      "landslide": 2,
+      "other": 3,
+      "space_weather": 4,
+      "storm": 3,
+      "tsunami": 2,
+      "volcano": 3,
+      "wildfire": 3
+    },
+    "default": 3,
+    "official_tier": {
+      "cap": {
+        "extreme": "extreme",
+        "field": "<severity>, as published",
+        "minor": "minor",
+        "moderate": "moderate",
+        "severe": "severe",
+        "unknown": "info"
+      },
+      "meteoalarm": {
+        "field": "awareness_level colour",
+        "green": "info",
+        "orange": "severe",
+        "red": "extreme",
+        "yellow": "minor"
+      },
+      "nws": {
+        "advisory": "minor",
+        "emergency": "extreme",
+        "field": "the event name's own word",
+        "warning": "severe",
+        "watch": "moderate"
+      }
+    },
+    "official_tier_never_changes_the_colour_on_screen": true,
+    "owner_may_raise": true,
+    "subject": "official_rank if official_tier is not null else severity_rank"
+  },
+  "spec": "tasks/spec-alert-rules-round3.md",
+  "version": 1,
+  "withdrawal": {
+    "reasons": [
+      "cancelled",
+      "stale",
+      "lifted",
+      "out_of_scope",
+      "expired"
+    ],
+    "retired_never_alarms_again": true
+  }
+}

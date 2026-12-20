@@ -2165,6 +2165,122 @@ a {
   color: var(--t3);
 }
 
+/* Event details: what the SOURCE said about this event, below the guidance.
+   Every row is the issuer's own wording and the issuer's own number -- nothing
+   here is interpreted, ranked or mapped onto our palette, so none of it carries
+   a status colour. It is secondary detail by definition: the first group is
+   open and the rest sit behind "Voir plus", per the suite rule. */
+.live-details {
+  display: grid;
+  /* same minmax(0, 1fr) as .live-guidance, and for the same measured reason:
+     an auto track grows to its widest child's min-content, and these rows
+     carry source labels longer than any guidance publisher name */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.detail-group h5 {
+  margin: 4px 0 6px;
+  font-size: var(--ts-label);
+  font-weight: 600;
+  color: var(--t1);
+}
+
+/* A definition list, so the browser and a screen reader both read these as
+   label/value pairs. The reset is load-bearing: an unstyled <dd> inherits
+   margin-inline-start: 40px from the UA sheet, which at 280 px leaves about
+   eight characters for the value. */
+.detail-rows {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-size: var(--ts-label);
+}
+
+/* Each pair wraps on its OWN, rather than sharing one grid column with every
+   other pair. A shared column is set by the single longest label in the group
+   ("Estimated economic loss", "Maximum sustained wind"), which at 280 px
+   starves every short row's value. Wrapping per row costs a little alignment
+   and buys every value its full width. */
+.detail-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.detail-row dt {
+  /* a real basis, not auto: the label may shrink but never dictates the row */
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--t3);
+  overflow-wrap: anywhere;
+}
+
+.detail-row dd {
+  /* 8ch basis: enough for "54.7 km" or "1013 hPa" to stay on the label's line,
+     little enough that a longer value takes its own line instead of pushing
+     the card wide */
+  flex: 1 1 8ch;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--t2);
+  overflow-wrap: anywhere;
+}
+
+/* The aftershock table is a list, not a grid: the rows are magnitude bands and
+   counts, and a band label is short enough that .detail-row already holds it. */
+.detail-aftershocks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-size: var(--ts-sub);
+  color: var(--t2);
+}
+
+.detail-aftershocks li {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Watch step 2: the country-wide opt-in. It ships OFF because the measurement
+   said 79 % of what it adds is false (Madrid woken by Galician coastal
+   warnings 350-600 km away), so the note beside it is not decoration -- it is
+   the reason the switch is off, and it has to stay legible next to the chip. */
+.watch-countrywide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.watch-countrywide .watch-note {
+  flex: 1 1 18ch;
+  min-width: 0;
+}
+
+/* `.chip` is `flex: 0 0 auto` on purpose -- the chip ROWS scroll sideways and a
+   shrinking chip would make a mess of them -- but this chip sits in a wrapping
+   row, alone, inside a card. Measured: at a 200 % text scale "Alertes
+   nationales" is 306 px wide and pushed 48 px past a 280 px card. Overridden
+   here only, so the scrolling rows keep the behaviour they were given. */
+.watch-countrywide .chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
 .live-links {
   list-style: none;
   margin: 0;
