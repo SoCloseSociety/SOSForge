@@ -268,6 +268,7 @@
     <string name="watch_state_retrying">inaccesible, reintentando</string>
     <string name="watch_state_busy">servidor saturado, reintentando</string>
     <string name="watch_state_offline">sin red</string>
+    <string name="watch_state_idle">alertas activas, enlace comprobado a las %1$s</string>
     <string name="watch_stop">Dejar de vigilar</string>
 
     <string name="ch_extreme_name">Extremo cerca de usted</string>

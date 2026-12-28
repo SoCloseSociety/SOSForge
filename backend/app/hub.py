@@ -9,7 +9,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections import OrderedDict
+from collections.abc import Callable
 from typing import Any
 
 from app.changelog import ChangeLog
@@ -23,11 +25,51 @@ QUEUE_MAX = 500
 # practice nothing a client could still display is ever forgotten.
 HELD_MAX = 20_000
 
+# What a revision may change without waking a sleeping phone at once: text and
+# counters no alerting rule reads and no notification shows. Everything else
+# (severity, tier, flag, position, box, size, depth, times, place, instruction,
+# wave data, primary) is news and leaves immediately. A list of what may WAIT,
+# never of what is urgent: a field added to `Event` tomorrow is urgent until
+# someone proves it is not.
+DEFERRABLE_FIELDS = frozenset(
+    {
+        "received_at",
+        "updated_at",
+        "last_seen",
+        "revision",
+        "title",
+        "url",
+        "description",
+        "mag_type",
+        "preliminary",
+        "intensity_mmi",
+        "intensity_cdi",
+        "felt_reports",
+        "forecast_track",
+        "details",
+    }
+)
+
+
+def alert_print(event: dict, primary: bool) -> str:
+    """Everything in a public event that could change an alerting decision."""
+    kept = {k: v for k, v in event.items() if k not in DEFERRABLE_FIELDS}
+    return json.dumps([kept, primary], sort_keys=True, default=str)
+
+
+_IDLE_SLOTS = ("idle_beat", "last_sent", "_prints", "_deferred")
+
 
 class Client:
-    __slots__ = ("queue", "id", "filters", "evicted", "scope", "_held", "lite")
+    __slots__ = ("queue", "id", "filters", "evicted", "scope", "_held", "lite", *_IDLE_SLOTS)
 
-    def __init__(self, client_id: str, scope: Scope | None = None, lite: bool = False):
+    def __init__(
+        self,
+        client_id: str,
+        scope: Scope | None = None,
+        lite: bool = False,
+        idle_beat: float | None = None,
+    ):
         self.id = client_id
         # `/ws?tick=lite`: this client takes the light tick and the `sources`
         # messages instead of a tick carrying every source's health.
@@ -46,6 +88,15 @@ class Client:
         # up forever. Without this memory the hub could not tell "not in
         # scope, never was" from "not in scope any more".
         self._held: OrderedDict[str, None] = OrderedDict()
+        # `/ws?tick=idle`: a phone in a pocket. No tick every second, no
+        # `sources`: alerts at once, and one light tick (the beat) when
+        # nothing else was sent for this many seconds. Every message wakes the
+        # phone's radio for several seconds, so what can wait leaves WITH the
+        # next message instead of on its own. None = not idle.
+        self.idle_beat = idle_beat
+        self.last_sent = 0.0
+        self._prints: OrderedDict[str, str] = OrderedDict()
+        self._deferred: OrderedDict[str, dict] = OrderedDict()
 
     def hold(self, event_id: str) -> None:
         self._held[event_id] = None
@@ -59,6 +110,46 @@ class Client:
     @property
     def held_count(self) -> int:
         return len(self._held)
+
+    def note(self, event: dict, primary: bool = True) -> bool:
+        """Remember the alerting content an idle client was sent for this
+        event. True when it is the same as what it already has."""
+        event_id = str(event.get("id") or "")
+        new = alert_print(event, primary)
+        same = self._prints.get(event_id) == new
+        self._prints[event_id] = new
+        self._prints.move_to_end(event_id)
+        while len(self._prints) > HELD_MAX:
+            self._prints.popitem(last=False)
+        return same
+
+    def idle_batch(self, message: dict) -> list[dict]:
+        """What an idle client is sent NOW for one (already narrowed) message.
+        Empty when it can wait for the next beat."""
+        kind = message.get("type")
+        if kind in ("event", "update"):
+            event = message.get("event") or {}
+            event_id = str(event.get("id") or "")
+            same = self.note(event, message.get("primary") is not False)
+            loud = message.get("breaking") or message.get("escalated")
+            if kind == "update" and same and not loud:
+                self._deferred[event_id] = message
+                return []
+            # it carries the whole event: an older waiting copy is superseded
+            self._deferred.pop(event_id, None)
+        elif kind == "purge":
+            for event_id in message.get("ids") or ():
+                self._deferred.pop(event_id, None)
+                self._prints.pop(event_id, None)
+        return [*self.take_deferred(), message]
+
+    def take_deferred(self) -> list[dict]:
+        waiting = list(self._deferred.values())
+        self._deferred.clear()
+        return waiting
+
+    def beat_due(self, now: float) -> bool:
+        return self.idle_beat is not None and now - self.last_sent >= self.idle_beat
 
     def narrow(self, message: dict) -> dict | None:
         """What a scoped client gets out of one broadcast message.
@@ -136,7 +227,8 @@ class ConnectionQuota:
 
 
 class Hub:
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self.clock = clock
         self._clients: set[Client] = set()
         self._lock = asyncio.Lock()
         self.sent = 0
@@ -149,6 +241,8 @@ class Hub:
         return len(self._clients)
 
     async def register(self, client: Client) -> None:
+        # the snapshot that follows is this client's first proof of life
+        client.last_sent = self.clock()
         async with self._lock:
             self._clients.add(client)
         log.info("client %s connected (%d active)", client.id, self.client_count)
@@ -175,6 +269,14 @@ class Hub:
         lite_payload = json.dumps(lite, default=str) if lite is not None else None
         dropped: list[Client] = []
         for client in list(self._clients):
+            if client.idle_beat is not None:
+                # no tick and no `sources` here: `beat` is their heartbeat
+                if message is None or message.get("type") == "tick":
+                    continue
+                mine = client.narrow(message)
+                if mine is not None and not self._offer_idle(client, client.idle_batch(mine)):
+                    dropped.append(client)
+                continue
             if lite_payload is not None and client.lite:
                 if not self._offer(client, lite_payload):
                     dropped.append(client)
@@ -191,9 +293,34 @@ class Hub:
             out = payload if narrowed is message else json.dumps(narrowed, default=str)
             if not self._offer(client, out):
                 dropped.append(client)
+        await self._evict(dropped)
+
+    async def beat(self, tick: dict) -> None:
+        """The idle clients' heartbeat, called every second with the light
+        tick: each gets it only when nothing else reached it for its own
+        `idle_beat` seconds. Whatever was waiting leaves with it."""
+        now = self.clock()
+        dropped = [
+            client
+            for client in list(self._clients)
+            if client.beat_due(now)
+            and not self._offer_idle(
+                client, [*client.take_deferred(), {**tick, "beat_s": client.idle_beat}]
+            )
+        ]
+        await self._evict(dropped)
+
+    async def _evict(self, dropped: list[Client]) -> None:
         for client in dropped:
             client.evicted.set()
             await self.unregister(client)
+
+    def _offer_idle(self, client: Client, messages: list[dict]) -> bool:
+        for message in messages:
+            if not self._offer(client, json.dumps(message, default=str)):
+                return False
+            client.last_sent = self.clock()
+        return True
 
     def _offer(self, client: Client, payload: str) -> bool:
         """The bounded queue, the same for every client and every message:

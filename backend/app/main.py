@@ -350,7 +350,9 @@ async def heartbeat() -> None:
                         "sources": tick["sources"],
                     },
                 )
-            await hub.broadcast(tick, lite=lite_tick(tick))
+            light = lite_tick(tick)
+            await hub.broadcast(tick, lite=light)
+            await hub.beat(light)
         except Exception as exc:
             log.warning("heartbeat: %s", exc)
 
@@ -586,6 +588,7 @@ FEATURES = [
     "escalated",  # `update` messages may carry escalated: true, forwarded untouched
     "snapshot_chunked",  # /ws?chunks=1: snapshot + `more`, then snapshot_more chunks
     "tick_lite",  # /ws?tick=lite: tick without sources; `sources` messages when they change
+    "tick_idle",  # /ws?tick=idle[&beat=30..600]: no tick a second; alerts at once + a rare beat
     "climate",  # /api/climate: live indicators, each with its dataset's own as_of
     # --- round 3, lane B2 (added as its own block so the merge is mechanical)
     "alert_rules",  # /api/alert-rules: the one alerting table, with a version and an ETag
@@ -1108,7 +1111,15 @@ async def api_internal_stats(request: Request) -> Response:
 
 
 WS_QUERY_MAX = 2000
-WS_PARAMS = (*SCOPE_PARAMS, "chunks", "tick")
+WS_PARAMS = (*SCOPE_PARAMS, "chunks", "tick", "beat")
+# `/ws?tick=idle`: seconds of silence before the beat. 240 by default: under
+# the 5 minutes that is the shortest idle timeout commonly seen on mobile NATs
+# (RFC 5382 asks for 2 h 4 min, operators do not all follow it), and 15 radio
+# wake-ups an hour instead of a radio that never sleeps. A client whose network
+# forgets sooner asks for less with `beat=`.
+IDLE_BEAT_SECONDS = 240
+IDLE_BEAT_MIN = 30
+IDLE_BEAT_MAX = 600
 # `chunks=1`: the snapshot a chunk-aware client opts into. Without it, the
 # snapshot is the rule every client had before v2 (latest `snapshot_size`
 # primaries, no pinning, no `more`): web builds from before chunking THROW on
@@ -1178,9 +1189,9 @@ def splice(head: dict, key: str, value_json: str, tail: dict) -> str:
     return f"{out}, {json.dumps(tail, default=str)[1:]}" if tail else f"{out}}}"
 
 
-def ws_params(ws: WebSocket) -> tuple[Scope | None, bool, bool]:
-    """The socket's scope, whether it takes a chunked snapshot, and whether
-    it takes the lite tick. Strict on
+def ws_params(ws: WebSocket) -> tuple[Scope | None, bool, bool, int | None]:
+    """The socket's scope, whether it takes a chunked snapshot, whether it
+    takes the lite tick, and its beat when it is idle. Strict on
     purpose: an unknown parameter is a typo (`zone=` for `zones=`), and a
     client that misspelled its zone and silently got the whole planet would
     take every alert it receives for a local one."""
@@ -1200,10 +1211,21 @@ def ws_params(ws: WebSocket) -> tuple[Scope | None, bool, bool]:
     if chunks is not None and chunks != "1":
         raise ScopeError("bad_chunks", f"chunks only takes 1 -- got {chunks!r}")
     tick = params.get("tick")
-    if tick is not None and tick != "lite":
-        raise ScopeError("bad_tick", f"tick only takes lite -- got {tick!r}")
+    if tick is not None and tick not in ("lite", "idle"):
+        raise ScopeError("bad_tick", f"tick only takes lite or idle -- got {tick!r}")
+    idle_beat = IDLE_BEAT_SECONDS if tick == "idle" else None
+    beat = params.get("beat")
+    if beat is not None:
+        # isascii too: "²".isdigit() is True and int("²") raises
+        if idle_beat is None or not (beat.isascii() and beat.isdigit() and len(beat) <= 3):
+            raise ScopeError("bad_beat", f"beat takes seconds, with tick=idle -- got {beat!r}")
+        idle_beat = int(beat)
+        if not IDLE_BEAT_MIN <= idle_beat <= IDLE_BEAT_MAX:
+            raise ScopeError(
+                "bad_beat", f"beat must be {IDLE_BEAT_MIN} to {IDLE_BEAT_MAX} s -- got {beat!r}"
+            )
     scope = parse_scope({k: params.get(k) for k in SCOPE_PARAMS})
-    return scope, chunks == "1", tick == "lite"
+    return scope, chunks == "1", tick == "lite", idle_beat
 
 
 async def refuse_ws(ws: WebSocket, exc: ScopeError) -> None:
@@ -1265,12 +1287,20 @@ async def send_snapshot(ws: WebSocket, client: Client, scope: Scope | None, chun
         # every chunked id too: a chunk still in flight is already held
         for event in snapshot:
             client.hold(event.id)
-        chunks = serialize_chunks([e.public() for e in snapshot], chunked)
+        publics = [e.public() for e in snapshot]
+        if client.idle_beat is not None:
+            for public in publics:
+                client.note(public)
+        chunks = serialize_chunks(publics, chunked)
     remaining = sum(count for _, count in chunks) - chunks[0][1]
     tail["stats"] = store.stats()
     tail["sources"] = [
         {**s.health.snapshot(), "ingested": store.counters.get(s.name, 0)} for s in sources
     ]
+    if client.idle_beat is not None:
+        # how long this server may stay silent on this socket: the client's
+        # watchdog is set from it, never guessed
+        tail["beat_s"] = client.idle_beat
     if chunked:
         tail["more"] = remaining
     if scope is not None:
@@ -1310,7 +1340,7 @@ async def send_snapshot(ws: WebSocket, client: Client, scope: Scope | None, chun
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket) -> None:
     try:
-        scope, chunked, lite = ws_params(ws)
+        scope, chunked, lite, idle_beat = ws_params(ws)
     except ScopeError as refused:
         # The code only: the reason quotes the rejected text, and a rejected
         # zone is still somebody's home (it goes to the client, not the log).
@@ -1341,7 +1371,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
         return
 
     await ws.accept()
-    client = Client(uuid.uuid4().hex[:8], scope, lite=lite)
+    client = Client(uuid.uuid4().hex[:8], scope, lite=lite, idle_beat=idle_beat)
     await hub.register(client)
 
     try:
@@ -1395,7 +1425,11 @@ def main() -> None:
     import uvicorn
 
     uvicorn.run(
-        "app.main:app", host=settings.host, port=settings.port, log_level=settings.log_level.lower()
+        "app.main:app",
+        host=settings.host,
+        port=settings.port,
+        log_level=settings.log_level.lower(),
+        ws="app.ws_protocol:IdleAwareProtocol",
     )
 
 

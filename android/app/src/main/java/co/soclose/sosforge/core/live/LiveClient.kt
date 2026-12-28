@@ -15,6 +15,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
 /** The socket as the screens and the watch see it. Times are device milliseconds. */
@@ -37,6 +38,10 @@ data class SocketState(
     val refused: String? = null,
     /** Device time of that refusal, so it can expire ([refusedActive]). */
     val refusedAt: Long = 0L,
+    /** The beat the server promised on THIS socket, in ms. 0 = a tick a second (Watchdog.silenceLimitMs). */
+    val beatMs: Long = 0L,
+    /** Which beat the off-screen socket asks for on this network. */
+    val idle: IdleBeat.Track = IdleBeat.Track(),
 ) {
     /**
      * Is the refusal still in force? It EXPIRES after [REFUSE_COOLDOWN_MS].
@@ -54,6 +59,18 @@ data class SocketState(
     }
 }
 
+/** What keeps, or gets, the CPU awake for an off-screen socket. Nothing on the JVM; SystemWake on a phone. */
+interface Wakeup {
+    /** Stay awake at most [ms] more. */
+    fun hold(ms: Long) {}
+    fun release() {}
+
+    /** Wake up in [ms] and nudge the client; null cancels. One alarm at a time. */
+    fun alarmIn(ms: Long?) {}
+
+    object None : Wakeup
+}
+
 /**
  * The websocket (frontend/src/live.ts, ported): ONE current socket only. Every callback carries the
  * generation of the socket that produced it and is IGNORED unless it is the current one (GStats lesson:
@@ -67,6 +84,8 @@ class LiveClient(
     private val http: OkHttpClient,
     private val clock: () -> Long = System::currentTimeMillis,
     private val random: () -> Double = { Random.nextDouble() },
+    private val wakeup: Wakeup = Wakeup.None,
+    private val online: () -> Boolean = { true },
     private val onBatch: suspend (List<Arrived>, Long) -> Unit,
 ) {
     private val _state = MutableStateFlow(SocketState())
@@ -81,7 +100,13 @@ class LiveClient(
     private var drainer: Job? = null
     /** Returns the socket URL, or null for "not now" (the server's contract is not known yet). */
     private var urlProvider: (() -> String?)? = null
-    private var openedUrl: String? = null
+    @Volatile private var openedUrl: String? = null
+
+    /** Is the current socket the off-screen one (`tick=idle`)? Only then is anything below about power used. */
+    private val idle: Boolean get() = openedUrl?.contains("tick=idle") == true
+
+    /** Messages received and not handled yet: the CPU is let go when the last one is. */
+    private val pending = AtomicInteger(0)
     private val inbox = Channel<Triple<Int, String, Long>>(Channel.UNLIMITED)
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
@@ -104,6 +129,9 @@ class LiveClient(
         loop?.cancel()
         loop = null
         closeCurrent("stopped")
+        openedUrl = null
+        wakeup.alarmIn(null)
+        wakeup.release()
         // the state must fall to "disconnected" even when stopping for good (live.ts scheduleReconnect)
         _state.update { it.copy(running = false, connected = false, startedAt = 0L) }
     }
@@ -111,6 +139,27 @@ class LiveClient(
     /** The network came back, or the scope changed: do not wait out the backoff. */
     fun nudge() {
         wake.trySend(Unit)
+    }
+
+    /**
+     * The default network is another one. A socket ticking every second finds out by itself; the
+     * off-screen one would wait for its beat, so it is reopened now, back on the longest beat.
+     */
+    @Synchronized
+    fun networkChanged() {
+        _state.update { it.copy(idle = IdleBeat.Track()) }
+        if (idle && loop?.isActive == true) {
+            wakeup.hold(CONNECT_HOLD_MS)
+            reopen()
+        } else nudge()
+    }
+
+    /** No network at all: the off-screen socket is gone, and saying otherwise until the next beat would lie. */
+    @Synchronized
+    fun networkLost() {
+        if (!idle || socket == null) return
+        closeCurrent("network lost")
+        nudge()
     }
 
     @Synchronized
@@ -147,18 +196,49 @@ class LiveClient(
                     closeCurrent("no answer in ${Watchdog.CONNECT_TIMEOUT_MS / 1000} s")
                     break
                 }
-                if (Watchdog.isDead(s.connected, s.lastMessageAt, s.openedAt, now)) {
-                    closeCurrent("silent for ${Watchdog.SILENCE_LIMIT_MS / 1000} s")
+                if (Watchdog.isDead(s.connected, s.lastMessageAt, s.openedAt, now, s.beatMs)) {
+                    strike(s, now)
+                    closeCurrent("silent for ${Watchdog.silenceLimitMs(s.beatMs) / 1000} s")
                     break
                 }
-                withTimeoutOrNull(Watchdog.STEP_MS) { wake.receive() }
+                // on the rare beat there is nothing to look at before the deadline (the alarm is set there too)
+                val step = if (s.connected && s.beatMs > 0) {
+                    Watchdog.reference(s.lastMessageAt, s.openedAt) + Watchdog.silenceLimitMs(s.beatMs) - now + 1
+                } else Watchdog.STEP_MS
+                withTimeoutOrNull(step) { wake.receive() }
             }
             val attempt = _state.value.attempt + 1
-            val wait = Watchdog.retryDelayMs(attempt, _state.value.busy, random())
+            val wait = Watchdog.retryDelayMs(attempt, _state.value.busy, random(), idle)
             _state.update { it.copy(attempt = attempt, nextRetryAt = clock() + wait, connected = false, startedAt = 0L) }
+            if (idle) {
+                // no network: nothing to try. The system says when it is back (networkChanged nudges).
+                if (!online()) {
+                    while (idle && !online() && provider() == url) {
+                        wakeup.alarmIn(null)
+                        wakeup.release()
+                        withTimeoutOrNull(OFFLINE_RECHECK_MS) { wake.receive() }
+                    }
+                    // it is back: now, not after the backoff
+                    continue
+                }
+                // a short wait is slept awake; a longer one is left to the alarm
+                if (wait <= SHORT_WAIT_MS) wakeup.hold(wait + SHORT_WAIT_MS) else {
+                    wakeup.alarmIn(wait)
+                    wakeup.release()
+                }
+            }
             withTimeoutOrNull(wait) { wake.receive() }
         }
     }
+
+    /** An off-screen socket ended by itself: does this network forget a quiet connection? */
+    private fun strike(s: SocketState, now: Long) {
+        if (!idle || quietSurvived || !IdleBeat.counts(s.openedAt, s.lastMessageAt, s.beatMs, now)) return
+        _state.update { it.copy(idle = IdleBeat.died(it.idle)) }
+    }
+
+    /** Did the current socket already carry a message after a whole quiet beat? */
+    @Volatile private var quietSurvived = false
 
     @Synchronized
     private fun socketGone(): Boolean = socket == null
@@ -168,8 +248,11 @@ class LiveClient(
         gen += 1
         val mine = gen
         openedUrl = url
+        quietSurvived = false
+        wakeup.alarmIn(null)
+        if (idle) wakeup.hold(CONNECT_HOLD_MS) else wakeup.release()
         val query = url.substringAfter('?', "")
-        _state.update { it.copy(connected = false, openedAt = 0L, startedAt = clock(), query = query) }
+        _state.update { it.copy(connected = false, openedAt = 0L, startedAt = clock(), query = query, beatMs = 0L) }
         socket = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (mine != gen) return webSocket.cancel()
@@ -180,6 +263,8 @@ class LiveClient(
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (mine != gen) return
+                pending.incrementAndGet()
+                if (idle) wakeup.hold(MESSAGE_HOLD_MS)
                 inbox.trySend(Triple(mine, text, clock()))
             }
 
@@ -202,6 +287,7 @@ class LiveClient(
     @Synchronized
     private fun ended(mine: Int, why: String, busy: Boolean) {
         if (mine != gen) return
+        strike(_state.value, clock())
         gen += 1
         socket = null
         _state.update { it.copy(connected = false, startedAt = 0L, lastError = why, busy = busy) }
@@ -212,37 +298,61 @@ class LiveClient(
         val batch = ArrayList<Pair<String, Long>>()
         while (scope.isActive) {
             val first = inbox.receive()
+            var taken = 1
             if (first.first == gen) batch += first.second to first.third
             val deadline = clock() + BATCH_MS
             while (true) {
                 val left = deadline - clock()
                 if (left <= 0) break
                 val next = withTimeoutOrNull(left) { inbox.receive() } ?: break
+                taken++
                 if (next.first == gen) batch += next.second to next.third
             }
-            if (batch.isEmpty()) continue
-            val now = clock()
-            val messages = batch.mapNotNull { (text, at) -> Protocol.parse(text)?.let { Arrived(it, at) } }
+            handle(batch)
             batch.clear()
-            if (messages.isEmpty()) continue
-            // Success is a MESSAGE received: only now are the backoff and "busy" reset.
-            val refused = messages.map { it.message }.filterIsInstance<ServerMessage.Refused>().firstOrNull()
-            // A snapshot on a socket that CARRIED the options is the server accepting them: the
-            // refusal is over, and the next URL may ask for everything again.
-            val accepted = refused == null && messages.any { it.message is ServerMessage.Snapshot } && optionsInQuery(_state.value.query)
-            _state.update {
-                it.copy(
-                    lastMessageAt = now, everReceived = true, attempt = 0, busy = false,
-                    refused = when {
-                        refused != null -> "${refused.code}: ${refused.reason}"
-                        accepted -> null
-                        else -> it.refused
-                    },
-                    refusedAt = if (refused != null) now else if (accepted) 0L else it.refusedAt,
-                )
-            }
-            onBatch(messages, now)
+            // everything received is handled (an alert is on the lock screen): the CPU may sleep again,
+            // with the alarm on the instant this link must have spoken by
+            if (pending.addAndGet(-taken) == 0 && idle) settle()
         }
+    }
+
+    private fun settle() {
+        val s = _state.value
+        if (!s.connected || s.beatMs <= 0) return
+        wakeup.alarmIn(Watchdog.reference(s.lastMessageAt, s.openedAt) + Watchdog.silenceLimitMs(s.beatMs) - clock() + 1)
+        wakeup.release()
+    }
+
+    private suspend fun handle(batch: List<Pair<String, Long>>) {
+        if (batch.isEmpty()) return
+        val now = clock()
+        val messages = batch.mapNotNull { (text, at) -> Protocol.parse(text)?.let { Arrived(it, at) } }
+        if (messages.isEmpty()) return
+        // the promise is the server's, stated on this very socket; without it the strict rule stays
+        val beat = messages.firstNotNullOfOrNull { (m, _) -> (m as? ServerMessage.Snapshot)?.beatS ?: (m as? ServerMessage.Tick)?.beatS }
+        val before = _state.value
+        if (before.beatMs > 0 && now - Watchdog.reference(before.lastMessageAt, before.openedAt) >= before.beatMs * 9 / 10) {
+            quietSurvived = true
+            _state.update { it.copy(idle = IdleBeat.proved(it.idle)) }
+        }
+        // Success is a MESSAGE received: only now are the backoff and "busy" reset.
+        val refused = messages.map { it.message }.filterIsInstance<ServerMessage.Refused>().firstOrNull()
+        // A snapshot on a socket that CARRIED the options is the server accepting them: the
+        // refusal is over, and the next URL may ask for everything again.
+        val accepted = refused == null && messages.any { it.message is ServerMessage.Snapshot } && optionsInQuery(_state.value.query)
+        _state.update {
+            it.copy(
+                beatMs = if (beat != null && idle) beat * 1000L else it.beatMs,
+                lastMessageAt = now, everReceived = true, attempt = 0, busy = false,
+                refused = when {
+                    refused != null -> "${refused.code}: ${refused.reason}"
+                    accepted -> null
+                    else -> it.refused
+                },
+                refusedAt = if (refused != null) now else if (accepted) 0L else it.refusedAt,
+            )
+        }
+        onBatch(messages, now)
     }
 
     /** A new server: forget what the old one refused (its own contract says nothing about this one). */
@@ -253,8 +363,18 @@ class LiveClient(
     companion object {
         const val BATCH_MS = 200L
 
+        /** Bounds of the wake lock (off-screen socket only): one message handled, one connection made. */
+        const val MESSAGE_HOLD_MS = 10_000L
+        const val CONNECT_HOLD_MS = 30_000L
+
+        /** Under this, a retry is waited awake: the system rounds a shorter alarm up to 5 s anyway. */
+        const val SHORT_WAIT_MS = 5_000L
+
+        /** Without network, how often the state is looked at while the CPU happens to be awake. */
+        const val OFFLINE_RECHECK_MS = 5 * 60_000L
+
         /** The optional parameters a server may refuse; `zones` is the one we never drop. */
-        private val OPTIONS = listOf("min_severity=", "kinds=", "unplaced=", "chunks=", "tick=")
+        private val OPTIONS = listOf("min_severity=", "kinds=", "unplaced=", "chunks=", "tick=", "beat=")
 
         /** Did this socket's query carry any refusable option? Pure, so the rule is testable. */
         fun optionsInQuery(query: String): Boolean = OPTIONS.any { it in query }

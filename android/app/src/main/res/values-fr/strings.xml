@@ -269,6 +269,7 @@
     <string name="watch_state_retrying">injoignable, nouvel essai</string>
     <string name="watch_state_busy">serveur saturé, nouvel essai</string>
     <string name="watch_state_offline">pas de réseau</string>
+    <string name="watch_state_idle">alertes actives, liaison vérifiée à %1$s</string>
     <string name="watch_stop">Arrêter la veille</string>
 
     <string name="ch_extreme_name">Extrême près de vous</string>

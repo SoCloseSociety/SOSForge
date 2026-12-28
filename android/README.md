@@ -69,12 +69,26 @@ Athens 2, all four server-detected swarms (moderate, the silent digest channel),
 Two layers:
 
 1. **Live watch** (opt-in): a foreground service whose only job is to keep the process, and so the
-   one socket, alive. Its silent notification says the truth every 3 s: live, reconnecting, server
-   busy, or no network. Stop is in the notification.
+   one socket, alive. Its silent notification follows every change of state: live, reconnecting,
+   server busy, no network, or "alerts on, link checked 14:32". Stop is in the notification.
 2. **Regular check**: WorkManager every 15 min (Android's floor) whenever a place exists. If the
    socket is live it does nothing; otherwise it reads `/api/events` (lane B: the owner's zones, a
    cursor, an ETag, so a quiet poll is a 304; legacy: the latest 300 events filtered on the phone)
    through the same alert engine. It also tries to bring the live watch back if it died.
+
+**The off-screen socket sleeps (0.1.5, `tick_idle`).** On the owner's phone (2026-12-28) the tick a
+second kept the mobile radio on 73 % of the time. Off screen the app now asks for `tick=idle`: alerts,
+escalations and withdrawals are pushed at once, everything else waits for a beat.
+
+- **Beat: 240 s.** Under the 5 min at which the shorter mobile NATs forget a quiet connection, and 15
+  wake-ups an hour. A network that forgets sooner is learnt: after two early deaths the app asks for
+  120 s, then 50 s, then goes back to `tick=lite`. A change of network starts over.
+- **Dead link: 270 s at most** (beat + 30 s), on an alarm that a healthy link never lets fire. A
+  network change or loss is acted on at once, without waiting for it.
+- **Never LIVE**: the state is `Link.WATCHING`, shown with the time of the last proof.
+- **The CPU** is held (bounded wake lock) from the arrival of a message to the end of its handling: no
+  next tick will come to wake it up any more.
+- On screen nothing changes, and an older server gets the 0.1.4 URL.
 
 The app says plainly which mode is in force (Settings, the funnel's last step), including "Live
 watch is NOT running" when Android refused or killed it.

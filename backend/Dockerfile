@@ -32,4 +32,4 @@ EXPOSE 8300
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
     CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8300/healthz')"
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8300", "--proxy-headers"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8300", "--proxy-headers", "--ws", "app.ws_protocol:IdleAwareProtocol"]

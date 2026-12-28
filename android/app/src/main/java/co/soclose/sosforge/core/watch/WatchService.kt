@@ -4,7 +4,9 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.os.Build
+import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.LifecycleService
@@ -16,14 +18,17 @@ import co.soclose.sosforge.core.Prefs
 import co.soclose.sosforge.core.Words
 import co.soclose.sosforge.core.alert.Notifier
 import co.soclose.sosforge.core.live.Link
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import java.util.Date
 
 /**
  * The Watch: a foreground service whose only job is to keep this process, and so the ONE socket of
  * [co.soclose.sosforge.SosApp], alive while the app is off screen. Its notification (silent channel)
- * says the truth every few seconds: live, reconnecting, or offline -- never "watching" over a dead socket.
+ * says the truth: live, reconnecting, offline, or -- off screen, on the rare beat -- alerts on, with the
+ * TIME the link was last proven. Never "live" over a link nobody has checked for minutes.
  */
 class WatchService : LifecycleService() {
     private var shown: String? = null
@@ -34,13 +39,22 @@ class WatchService : LifecycleService() {
         app.watchRunning.value = true
         app.prefs.putLong(Prefs.K_WATCH_STARTED, System.currentTimeMillis())
         app.updateLiveDemand()
+        // Everything the line is made of, and nothing on a timer: it used to be recomputed every 3 s,
+        // day and night. A link that dies changes the socket's state (its watchdog closes it), so the
+        // line still falls on its own.
         lifecycleScope.launch {
-            while (isActive) {
-                val t = text(app.link(System.currentTimeMillis()))
-                if (t != shown) goForeground(t)
-                delay(3_000L)
-            }
+            combine(listOf(app.live.state, app.network, app.prefs.places, app.version, app.foreground, app.prefs.here, locale)) {
+                text(app.link(System.currentTimeMillis()))
+            }.distinctUntilChanged().collect { if (it != shown) goForeground(it) }
         }
+    }
+
+    private val locale = MutableStateFlow(0)
+
+    /** The app's language changed: the line must follow without waiting for the next beat. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        locale.value += 1
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -72,6 +86,7 @@ class WatchService : LifecycleService() {
         val state = c.getString(
             when (link) {
                 Link.LIVE -> R.string.watch_state_live
+                Link.WATCHING -> R.string.watch_state_idle
                 Link.CONNECTING -> R.string.watch_state_connecting
                 Link.RECONNECTING -> R.string.watch_state_retrying
                 Link.BUSY -> R.string.watch_state_busy
@@ -79,6 +94,7 @@ class WatchService : LifecycleService() {
                 // the watch runs but no socket is wanted (no place): the 15 min poll is the floor
                 Link.NOT_WANTED -> R.string.watch_state_polling
             },
+            DateFormat.getTimeFormat(c).format(Date(app.live.state.value.lastMessageAt)),
         )
         return "$places · $state"
     }

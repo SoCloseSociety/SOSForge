@@ -11,6 +11,7 @@ import co.soclose.sosforge.core.alert.Notifier
 import co.soclose.sosforge.core.feed.FeedChange
 import co.soclose.sosforge.core.feed.FeedReducer
 import co.soclose.sosforge.core.feed.FeedState
+import co.soclose.sosforge.core.live.IdleBeat
 import co.soclose.sosforge.core.live.Link
 import co.soclose.sosforge.core.live.LinkRules
 import co.soclose.sosforge.core.live.LiveClient
@@ -25,6 +26,7 @@ import co.soclose.sosforge.core.net.SosApi
 import co.soclose.sosforge.core.net.SosEvent
 import co.soclose.sosforge.core.net.SosJson
 import co.soclose.sosforge.core.net.SourceHealth
+import co.soclose.sosforge.core.watch.SystemWake
 import co.soclose.sosforge.core.watch.Watch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,16 +78,17 @@ object LiveUrl {
         else -> Mode.NONE
     }
 
-    fun url(origin: String, v: ApiVersion?, places: List<co.soclose.sosforge.core.geo.Place>, prefs: co.soclose.sosforge.core.alert.AlertPrefs, foreground: Boolean, refused: Boolean): String? =
+    fun url(origin: String, v: ApiVersion?, places: List<co.soclose.sosforge.core.geo.Place>, prefs: co.soclose.sosforge.core.alert.AlertPrefs, foreground: Boolean, refused: Boolean, idleStep: Int = 0): String? =
         when (mode(v, places.isNotEmpty())) {
             Mode.UNKNOWN, Mode.NONE -> null
-            Mode.PLAIN -> ServerAddress.wsUrl(origin, if (lite(v, refused)) "tick=lite" else "")
+            Mode.PLAIN -> ServerAddress.wsUrl(origin, tick(v, foreground, refused, idleStep))
             Mode.ZONED -> {
                 val s = Scope.of(places, prefs, everything = foreground)!!
                 val chunks = !refused && v?.has(ApiVersion.SNAPSHOT_CHUNKED) == true
                 ServerAddress.wsUrl(
                     origin,
-                    (if (refused) s.zonesOnly() else s).wsQuery() + (if (chunks) "&chunks=1" else "") + if (lite(v, refused)) "&tick=lite" else "",
+                    (if (refused) s.zonesOnly() else s).wsQuery() + (if (chunks) "&chunks=1" else "") +
+                        tick(v, foreground, refused, idleStep).let { if (it.isEmpty()) "" else "&$it" },
                 )
             }
         }
@@ -96,6 +99,17 @@ object LiveUrl {
      * (`bad_tick` then 1008, like every other refusal: the next URL drops the options).
      */
     fun lite(v: ApiVersion?, refused: Boolean): Boolean = !refused && v?.has(ApiVersion.TICK_LITE) == true
+
+    /**
+     * Which heartbeat to ask for. Off screen, the rare one when the server lists `tick_idle` (a tick a
+     * second kept the owner's mobile radio on 73 % of the time, 2026-12-28); on screen, never: the LIVE
+     * pill needs its proof every second. An older server gets exactly the URL 0.1.4 sent.
+     */
+    fun tick(v: ApiVersion?, foreground: Boolean, refused: Boolean, idleStep: Int): String = when {
+        !foreground && !refused && v?.has(ApiVersion.TICK_IDLE) == true && IdleBeat.offered(idleStep) -> IdleBeat.query(idleStep)
+        lite(v, refused) -> "tick=lite"
+        else -> ""
+    }
 }
 
 /** The disk copy of the feed: what a cold start on a dead link shows, with its age, never as LIVE. */
@@ -211,7 +225,7 @@ class SosApp : Application() {
         http = SosApi.client("SOSForge-Android/${BuildConfig.VERSION_NAME}")
         notifier = Notifier(this).also { it.createChannels() }
         alerts = AlertEngine(this, prefs, notifier)
-        live = LiveClient(scope, http) { batch, now -> onBatch(batch, now) }
+        live = LiveClient(scope, http, wakeup = SystemWake(this) { live.nudge() }, online = { _network.value }) { batch, now -> onBatch(batch, now) }
         watch = Watch(this)
         offline = co.soclose.sosforge.core.map.OfflineMaps(this)
         scope.launch { loadCache() }
@@ -316,7 +330,7 @@ class SosApp : Application() {
     fun link(now: Long): Link {
         pinnedLink?.let { return it }
         val s = live.state.value
-        return LinkRules.status(s.connected, s.lastMessageAt, s.openedAt, now, s.everReceived, _network.value, s.busy, liveWanted())
+        return LinkRules.status(s.connected, s.lastMessageAt, s.openedAt, now, s.everReceived, _network.value, s.busy, liveWanted(), s.beatMs)
     }
 
     fun onForeground(on: Boolean) {
@@ -353,7 +367,7 @@ class SosApp : Application() {
             // a refusal EXPIRES (LiveClient.REFUSE_COOLDOWN_MS): one transient 1008 no longer degrades
             // this socket to zones-only for the whole process lifetime
             val refused = live.state.value.refusedActive(System.currentTimeMillis())
-            LiveUrl.url(origin, _version.value, LiveUrl.zonePlaces(prefs.places.value, if (f) prefs.here.value else null), prefs.alerts.value, f, refused)
+            LiveUrl.url(origin, _version.value, LiveUrl.zonePlaces(prefs.places.value, if (f) prefs.here.value else null), prefs.alerts.value, f, refused, live.state.value.idle.step)
         }
     }
 
@@ -639,10 +653,15 @@ class SosApp : Application() {
         _unmetered.value = cm.activeNetwork?.let { cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) } ?: false
         runCatching {
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                private var current: Network? = cm.activeNetwork
+
                 override fun onAvailable(network: Network) {
                     _network.value = true
-                    // the link is back: do not wait out the backoff
-                    live.nudge()
+                    val changed = network != current
+                    current = network
+                    // the link is back: do not wait out the backoff. On ANOTHER network the off-screen
+                    // socket is dead and nothing will say so for minutes: it is reopened now.
+                    if (changed) live.networkChanged() else live.nudge()
                 }
 
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
@@ -650,8 +669,10 @@ class SosApp : Application() {
                 }
 
                 override fun onLost(network: Network) {
+                    current = null
                     _network.value = false
                     _unmetered.value = false
+                    live.networkLost()
                 }
             })
         }

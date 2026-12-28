@@ -767,7 +767,13 @@ async def start_server(main: Any, port: int, host: str = DEFAULT_HOST) -> Runnin
     import uvicorn
 
     config = uvicorn.Config(
-        main.app, host=require_loopback(host), port=port, log_level="warning", lifespan="on"
+        main.app,
+        host=require_loopback(host),
+        port=port,
+        log_level="warning",
+        lifespan="on",
+        # as the image serves it (backend/Dockerfile)
+        ws="app.ws_protocol:IdleAwareProtocol",
     )
     server = uvicorn.Server(config)
     task = asyncio.create_task(server.serve())
@@ -1000,12 +1006,12 @@ async def check_fresh(
 
 async def check_ticks(base: str, seconds: float = 3.5) -> list[tuple[str, str, bool, str]]:
     """The heartbeat itself: a full socket and a light-tick socket each get a
-    tick every second. Every other row would still pass on a server that sends
+    tick every second, an idle one gets none (its beat is minutes away). Every other row would still pass on a server that sends
     no tick at all, since the drill clients read events, not the heartbeat."""
     import websockets
 
     rows = []
-    for name, query in (("full", ""), ("lite", "?tick=lite")):
+    for name, query in (("full", ""), ("lite", "?tick=lite"), ("idle", "?tick=idle")):
         ticks = 0
         with_sources = 0
         try:
@@ -1025,7 +1031,9 @@ async def check_ticks(base: str, seconds: float = 3.5) -> list[tuple[str, str, b
             continue
         # full ticks carry the source list on every tick, light ones never
         sources_ok = with_sources == ticks if name == "full" else with_sources == 0
-        ok = ticks >= int(seconds) - 1 and sources_ok
+        # an idle socket was promised silence: one tick here is a phone woken for nothing
+        enough = ticks == 0 if name == "idle" else ticks >= int(seconds) - 1
+        ok = enough and sources_ok
         rows.append(
             ("heartbeat", name, ok, f"{ticks} ticks in {seconds} s, {with_sources} with sources")
         )

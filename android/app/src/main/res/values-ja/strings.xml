@@ -267,6 +267,7 @@
     <string name="watch_state_retrying">接続できません、再試行中</string>
     <string name="watch_state_busy">サーバー混雑中、再試行中</string>
     <string name="watch_state_offline">ネットワーク未接続</string>
+    <string name="watch_state_idle">アラート有効、接続確認 %1$s</string>
     <string name="watch_stop">監視を停止</string>
 
     <string name="ch_extreme_name">近くの極めて甚大な事象</string>

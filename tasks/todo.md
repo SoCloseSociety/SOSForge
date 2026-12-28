@@ -2991,3 +2991,18 @@ source with a health row, so 34 ran while the file said 33.
 - The agent does not treat a tsunami flag as clearing the floor at the site
   where the web and Android both do. The drill does not cover that case, so it
   is a suspicion and not a finding.
+
+## Android battery: the off-screen socket sleeps (2026-12-28, branch battery-idle-0.1.5)
+
+Owner's phone, `dumpsys batterystats`, 3 h 49 on battery: 13 516 packets in,
+13 506 out, mobile radio active 2 h 27 (73 %).
+
+- [x] server: `/ws?tick=idle[&beat=30..600]`, feature `tick_idle`; alerts at
+      once, wording-only revisions coalesced to the next beat, no uvicorn ping
+- [x] app 0.1.5 (code 10): asks for it off screen only, watchdog on the
+      promised beat, alarm + wake lock, adaptive beat, no 3 s loop
+- [ ] BEFORE deploying: the host vhost's `proxy_read_timeout` for `/ws` (not
+      versioned). At nginx's stock 60 s a 240 s beat is cut every minute; the
+      app would adapt down to 50 s, and lose most of the gain
+- [ ] deploy the server, then sign and publish the APK (no key on senti4)
+- [ ] measure again on the phone: packets per hour, radio active time

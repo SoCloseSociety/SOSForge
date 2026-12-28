@@ -10,6 +10,8 @@
     <!-- The opt-in Watch: a foreground service holding the websocket. See README "Foreground service type". -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Held for the seconds an alert takes to go from the socket to the lock screen (SystemWake). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Restart the Watch after a reboot, only if the owner had switched it on. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- "Use my location" in the funnel: read once, kept on the device, never sent to the server. -->

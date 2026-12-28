@@ -50,6 +50,12 @@ off. Concretely:
 
 - the server emits a `tick` every second; a client that stops receiving them for
   15 s declares itself disconnected and reconnects;
+- the one exception is a socket that ASKED for silence (`/ws?tick=idle`, the
+  Android app off screen): the server states how long it may stay quiet
+  (`beat_s`), the client's limit is that plus 30 s, and it is never called
+  LIVE -- it shows the time the link was last proven. The image must serve with
+  `--ws app.ws_protocol:IdleAwareProtocol`, or uvicorn's own ping wakes the
+  phone every 20 s where no application code can see it;
 - a server that accepts the connection and then says nothing is closed too --
   otherwise the very first connection could hang forever announcing "LIVE";
 - ages ("12 s ago") are computed on the **server** clock (`clockSkew`), never on

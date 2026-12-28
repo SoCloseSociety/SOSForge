@@ -313,6 +313,8 @@ data class ApiVersion(val api: JsonElement? = null, val features: List<String> =
         const val SNAPSHOT_CHUNKED = "snapshot_chunked"
         /** lane P: `/ws?tick=lite`, a tick without `sources`, and `sources` messages when they change. */
         const val TICK_LITE = "tick_lite"
+        /** `/ws?tick=idle[&beat=s]`: no tick a second, alerts at once, and a beat when nothing else was sent. */
+        const val TICK_IDLE = "tick_idle"
         /** `GET /api/place`: the per-location briefing (22 blocks). */
         const val PLACE = "place"
         /** `GET /api/climate`: the climate indicators. Read by no screen yet (round 4). */

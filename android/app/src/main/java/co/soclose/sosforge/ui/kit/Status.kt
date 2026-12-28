@@ -50,6 +50,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import co.soclose.sosforge.R
 import co.soclose.sosforge.core.live.Link
 import co.soclose.sosforge.ui.theme.Sos
@@ -106,7 +109,8 @@ fun StatusPill(text: String, tone: Tone, modifier: Modifier = Modifier) {
 fun LinkPill(link: Link, modifier: Modifier = Modifier) {
     val (tone, word) = when (link) {
         Link.LIVE -> Tone.OK to stringResource(R.string.link_live)
-        Link.CONNECTING -> Tone.NEUTRAL to stringResource(R.string.link_connecting)
+        // the off-screen socket, for the instant it takes to swap it for the live one
+        Link.WATCHING, Link.CONNECTING -> Tone.NEUTRAL to stringResource(R.string.link_connecting)
         Link.RECONNECTING -> Tone.WATCH to stringResource(R.string.link_reconnecting)
         Link.BUSY -> Tone.WATCH to stringResource(R.string.link_busy)
         Link.OFFLINE -> Tone.NEUTRAL to stringResource(R.string.link_offline)
@@ -134,11 +138,16 @@ fun LinkPill(link: Link, modifier: Modifier = Modifier) {
 fun rememberNow(periodMs: Long = 1_000L): Long {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val still = LocalInspectionMode.current || ScreensMode.on
-    LaunchedEffect(periodMs, still) {
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(periodMs, still, owner) {
         if (still) return@LaunchedEffect
-        while (true) {
-            delay(periodMs)
-            now = System.currentTimeMillis()
+        // a coroutine's delay is NOT paused with the activity: behind the Watch this woke the CPU
+        // every second, all day, to recompute ages nobody could see
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(periodMs)
+            }
         }
     }
     return now

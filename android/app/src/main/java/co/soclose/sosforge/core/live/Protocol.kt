@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
 /**
@@ -31,6 +32,8 @@ sealed interface ServerMessage {
         val unplaced: co.soclose.sosforge.core.net.Unplaced?,
         /** `snapshot_chunked`: how many `snapshot_more` chunks follow (0 / absent = complete). */
         val more: Int = 0,
+        /** `tick_idle`: the longest silence this server promises on this socket, in seconds (null = a tick a second). */
+        val beatS: Int? = null,
     ) : ServerMessage
 
     /** One chunk of a split snapshot (slow links): its events count as snapshot events. */
@@ -55,7 +58,7 @@ sealed interface ServerMessage {
      * The heartbeat, every second. [sources] null = not in this tick: a `tick=lite` socket (lane P)
      * sends the list only in [Sources] messages, so a tick without it means "unchanged", never "none".
      */
-    data class Tick(val serverTimeMs: Long?, val stats: Stats?, val sources: List<SourceHealth>?, val clients: Int?) : ServerMessage
+    data class Tick(val serverTimeMs: Long?, val stats: Stats?, val sources: List<SourceHealth>?, val clients: Int?, val beatS: Int? = null) : ServerMessage
 
     /**
      * `tick_lite`: every source's health (the shape of the full tick's `sources`), sent when a source's
@@ -92,6 +95,7 @@ object Protocol {
                     skipped = skipped,
                     unplaced = co.soclose.sosforge.core.net.Unplaced.of(root["unplaced"]),
                     more = (root["more"] as? JsonPrimitive)?.intOrNull ?: 0,
+                    beatS = beat(root),
                 )
             }
             "snapshot_more" -> {
@@ -126,12 +130,17 @@ object Protocol {
                 stats = root["stats"]?.let { decode<Stats>(it) },
                 sources = root["sources"]?.let { sources(it) },
                 clients = (root["clients"] as? JsonPrimitive)?.intOrNull,
+                beatS = beat(root),
             )
             "sources" -> ServerMessage.Sources(Iso.ms(root.str("server_time")), sources(root["sources"]))
             "error" -> ServerMessage.Refused(root.str("code") ?: "error", root.str("reason") ?: root.str("detail") ?: "")
             else -> ServerMessage.Unknown(type)
         }
     }
+
+    /** A beat outside what we can honour is no promise at all: the strict 15 s rule stays. */
+    private fun beat(root: JsonObject): Int? =
+        (root["beat_s"] as? JsonPrimitive)?.doubleOrNull?.toInt()?.takeIf { it in Watchdog.BEAT_RANGE_S }
 
     private fun event(el: JsonElement): SosEvent? = decode<SosEvent>(el)
 

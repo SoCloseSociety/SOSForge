@@ -269,6 +269,7 @@
     <string name="watch_state_retrying">unreachable, retrying</string>
     <string name="watch_state_busy">server busy, retrying</string>
     <string name="watch_state_offline">no network</string>
+    <string name="watch_state_idle">alerts on, link checked %1$s</string>
     <string name="watch_stop">Stop watching</string>
 
     <string name="ch_extreme_name">Extreme near you</string>

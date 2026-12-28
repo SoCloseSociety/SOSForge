@@ -32,7 +32,7 @@ class WatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         // the live Watch was wanted but is gone: try to bring it back (allowed when battery-exempt)
         if (prefs.watchLive.value && !app.watchRunning.value) app.watch.startService()
         if (prefs.places.value.isEmpty()) return done(prefs, "no places")
-        if (app.link(now) == Link.LIVE) {
+        if (app.link(now) in listOf(Link.LIVE, Link.WATCHING)) {
             app.alerts.releaseIfDue(app.feed.value, now, force = true)
             app.alerts.prune(now)
             return done(prefs, "socket live")

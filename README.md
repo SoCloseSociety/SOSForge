@@ -171,7 +171,7 @@ from HTTP to HTTPS.
 | `GET /api/stats` | counters for the last hour |
 | `GET /api/sources` | health of every source (connected, events seen, last error) |
 | `GET /api/guidance?lang=` | what to do before / during / after, per hazard, each line with its official source |
-| `WS /ws` | snapshot on connect, then `event` / `update` / `purge` / `tick` (1/s). Optional scope: `zones=lat,lon,radius_km;...`, `min_severity`, `kinds`, `unplaced` |
+| `WS /ws` | snapshot on connect, then `event` / `update` / `purge` / `tick` (1/s). Optional scope: `zones=lat,lon,radius_km;...`, `min_severity`, `kinds`, `unplaced`. Optional heartbeat: `tick=lite` (1/s without the sources), or `tick=idle` for a phone in a pocket: alerts at once, no tick a second, one tick after `beat` seconds without any message (30..600, default 240). The snapshot and each beat state it as `beat_s`; a client declares the link dead past `beat_s` + its own grace |
 
 Websocket messages:
 
