@@ -25,13 +25,19 @@ from app.store.ring import EventStore
 client = TestClient(app)
 
 
+# One alert has ONE issue time, however often it is listed. Stamping each copy
+# with now() made a run that crossed a second a real revision (the fingerprint
+# is to the second), and the store tests below failed once in a while.
+ISSUED = datetime.now(UTC)
+
+
 def warning(event_id: str, **kw) -> Event:
     base = {
         "id": event_id,
         "source": event_id.split(":")[0],
         "source_id": event_id.split(":")[-1],
         "kind": Kind.STORM,
-        "time": datetime.now(UTC),
+        "time": ISSUED,
         "severity": Severity.SEVERE,
         "ongoing": True,
         "place": "coast",

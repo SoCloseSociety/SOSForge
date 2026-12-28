@@ -3001,8 +3001,9 @@ Owner's phone, `dumpsys batterystats`, 3 h 49 on battery: 13 516 packets in,
       once, wording-only revisions coalesced to the next beat, no uvicorn ping
 - [x] app 0.1.5 (code 10): asks for it off screen only, watchdog on the
       promised beat, alarm + wake lock, adaptive beat, no 3 s loop
-- [ ] BEFORE deploying: the host vhost's `proxy_read_timeout` for `/ws` (not
-      versioned). At nginx's stock 60 s a 240 s beat is cut every minute; the
-      app would adapt down to 50 s, and lose most of the gain
+- [x] beat 120 s, not 240 (owner, 2026-12-28): a silently dead link is found
+      within 150 s, for 30 wake-ups an hour when nothing happens
+- [x] the host vhost's `proxy_read_timeout` for `/ws` is 3600 s (read live by
+      the coordinating session, 2026-12-28): above the beat, nothing to change
 - [ ] deploy the server, then sign and publish the APK (no key on senti4)
 - [ ] measure again on the phone: packets per hour, radio active time

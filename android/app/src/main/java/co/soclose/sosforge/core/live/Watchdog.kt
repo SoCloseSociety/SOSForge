@@ -86,14 +86,14 @@ object Watchdog {
 
 /**
  * The beat asked of the server while the app is off screen, longest first. Some networks (a carrier's
- * NAT, a proxy's read timeout) forget a quiet connection sooner than 4 minutes, and say nothing: alerts
+ * NAT, a proxy's read timeout) forget a quiet connection sooner than 2 minutes, and say nothing: alerts
  * would then be late on EVERY cycle. So a socket that dies twice before surviving one quiet stretch
  * takes the next step, and past the last one the app goes back to the tick every second. A change of
  * network starts over: the step describes the network, not the phone. Pure.
  */
 object IdleBeat {
-    /** Seconds; null = the server's own default (240). The last one is under nginx's stock 60 s read timeout. */
-    val STEPS: List<Int?> = listOf(null, 120, 50)
+    /** Seconds; null = the server's own default (120). The last one is under nginx's stock 60 s read timeout. */
+    val STEPS: List<Int?> = listOf(null, 50)
     const val STRIKES = 2
 
     /** Is there still an idle socket to try at this step? */

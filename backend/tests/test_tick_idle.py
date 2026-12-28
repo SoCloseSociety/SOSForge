@@ -77,7 +77,7 @@ async def seconds(hub: Hub, clock: Clock, n: int) -> None:
 
 class TestAnHourInAPocket:
     async def test_messages_received_in_sixty_simulated_minutes(self, hub, clock):
-        idle = Client("idle", HOME, idle_beat=240)
+        idle = Client("idle", HOME, idle_beat=main.IDLE_BEAT_SECONDS)
         lite = Client("lite", HOME, lite=True)
         await hub.register(idle)
         await hub.register(lite)
@@ -88,8 +88,8 @@ class TestAnHourInAPocket:
             got_idle += drain(idle)
             got_lite += drain(lite)
         assert Counter(m["type"] for m in got_lite) == {"tick": 3600}
-        assert Counter(m["type"] for m in got_idle) == {"tick": 15}
-        assert {m["beat_s"] for m in got_idle} == {240}
+        assert Counter(m["type"] for m in got_idle) == {"tick": 30}
+        assert {m["beat_s"] for m in got_idle} == {120}
         # the beat is the light tick, plus the promise
         assert list(got_idle[0]) == ["type", "server_time", "stats", "clients", "beat_s"]
 
@@ -112,25 +112,25 @@ class TestAnHourInAPocket:
 
 class TestAnAlertDoesNotWait:
     async def test_an_event_leaves_in_the_same_second(self, hub, clock):
-        idle = Client("idle", HOME, idle_beat=240)
+        idle = Client("idle", HOME, idle_beat=main.IDLE_BEAT_SECONDS)
         await hub.register(idle)
         await seconds(hub, clock, 100)
         await hub.broadcast(message(make_event("a", *TOKYO), breaking=True))
         assert [m["type"] for m in drain(idle)] == ["event"]
 
     async def test_a_message_is_a_proof_of_life_so_the_beat_moves(self, hub, clock):
-        idle = Client("idle", HOME, idle_beat=240)
+        idle = Client("idle", HOME, idle_beat=main.IDLE_BEAT_SECONDS)
         await hub.register(idle)
-        await seconds(hub, clock, 200)
+        await seconds(hub, clock, 100)
         await hub.broadcast(message(make_event("a", *TOKYO)))
         drain(idle)
-        await seconds(hub, clock, 239)
+        await seconds(hub, clock, 119)
         assert drain(idle) == []
         await seconds(hub, clock, 1)
         assert [m["type"] for m in drain(idle)] == ["tick"]
 
     async def test_out_of_scope_wakes_nobody(self, hub, clock):
-        idle = Client("idle", HOME, idle_beat=240)
+        idle = Client("idle", HOME, idle_beat=main.IDLE_BEAT_SECONDS)
         await hub.register(idle)
         await hub.broadcast(message(make_event("far", *SAPPORO), breaking=True))
         assert drain(idle) == []
@@ -150,7 +150,7 @@ class TestAnAlertDoesNotWait:
         ],
     )
     async def test_a_revision_that_can_change_the_decision_leaves_at_once(self, hub, clock, change):
-        idle = Client("idle", HOME, idle_beat=240)
+        idle = Client("idle", HOME, idle_beat=main.IDLE_BEAT_SECONDS)
         await hub.register(idle)
         event = make_event("a", *TOKYO)
         await hub.broadcast(message(event))
@@ -159,7 +159,7 @@ class TestAnAlertDoesNotWait:
         assert [m["type"] for m in drain(idle)] == ["update"]
 
     async def test_the_servers_own_escalation_is_never_deferred(self, hub, clock):
-        idle = Client("idle", HOME, idle_beat=240)
+        idle = Client("idle", HOME, idle_beat=main.IDLE_BEAT_SECONDS)
         await hub.register(idle)
         event = make_event("a", *TOKYO)
         await hub.broadcast(message(event))
@@ -168,7 +168,7 @@ class TestAnAlertDoesNotWait:
         assert [m["type"] for m in drain(idle)] == ["update"]
 
     async def test_a_withdrawal_leaves_at_once(self, hub, clock):
-        idle = Client("idle", HOME, idle_beat=240)
+        idle = Client("idle", HOME, idle_beat=main.IDLE_BEAT_SECONDS)
         await hub.register(idle)
         event = make_event("a", *TOKYO)
         await hub.broadcast(message(event))
@@ -179,7 +179,10 @@ class TestAnAlertDoesNotWait:
 
 class TestWhatCanWait:
     async def test_a_new_wording_waits_for_the_beat_and_only_the_last_one_is_sent(self, hub, clock):
-        idle, lite = Client("idle", HOME, idle_beat=240), Client("lite", HOME, lite=True)
+        idle, lite = (
+            Client("idle", HOME, idle_beat=main.IDLE_BEAT_SECONDS),
+            Client("lite", HOME, lite=True),
+        )
         await hub.register(idle)
         await hub.register(lite)
         event = make_event("a", *TOKYO)
@@ -190,13 +193,13 @@ class TestWhatCanWait:
             await hub.broadcast(message(edit, "update"))
         assert drain(idle) == []
         assert len(drain(lite)) == 5, "every other client is unchanged"
-        await seconds(hub, clock, 240)
+        await seconds(hub, clock, 120)
         got = drain(idle)
         assert [m["type"] for m in got] == ["update", "tick"]
         assert got[0]["event"]["title"] == "wording 4"
 
     async def test_it_leaves_with_the_next_alert_first(self, hub, clock):
-        idle = Client("idle", HOME, idle_beat=240)
+        idle = Client("idle", HOME, idle_beat=main.IDLE_BEAT_SECONDS)
         await hub.register(idle)
         a, b = make_event("a", *TOKYO), make_event("b", *TOKYO)
         await hub.broadcast(message(a))
@@ -206,7 +209,7 @@ class TestWhatCanWait:
         assert [m["event"]["id"] for m in drain(idle)] == [a.id, b.id]
 
     async def test_a_waiting_copy_never_overtakes_or_outlives_the_news(self, hub, clock):
-        idle = Client("idle", HOME, idle_beat=240)
+        idle = Client("idle", HOME, idle_beat=main.IDLE_BEAT_SECONDS)
         await hub.register(idle)
         a = make_event("a", *TOKYO)
         await hub.broadcast(message(a))
@@ -221,7 +224,7 @@ class TestWhatCanWait:
         )
         await hub.broadcast({"type": "purge", "ids": [a.id], "reason": "cancelled"})
         assert [m["type"] for m in drain(idle)] == ["purge"]
-        await seconds(hub, clock, 240)
+        await seconds(hub, clock, 120)
         assert [m["type"] for m in drain(idle)] == ["tick"], "a withdrawn event came back"
 
     def test_only_known_fields_may_wait(self):
@@ -243,7 +246,7 @@ class TestTheParameter:
     def test_the_feature_is_announced(self, client):
         assert "tick_idle" in client.get("/api/version").json()["features"]
 
-    @pytest.mark.parametrize(("extra", "beat"), [("", 240), ("&beat=50", 50), ("&beat=600", 600)])
+    @pytest.mark.parametrize(("extra", "beat"), [("", 120), ("&beat=50", 50), ("&beat=600", 600)])
     def test_the_snapshot_states_the_beat(self, client, extra, beat):
         url = f"/ws?zones=35.6,139.6,300&chunks=1&tick=idle{extra}"
         with client.websocket_connect(url) as ws:
@@ -270,7 +273,7 @@ class TestTheParameter:
     async def test_a_snapshot_event_counts_as_already_sent(self, v2):
         event = make_event("a", *TOKYO)
         await v2.pipeline.emit(event)
-        client = Client("idle", HOME, idle_beat=240)
+        client = Client("idle", HOME, idle_beat=main.IDLE_BEAT_SECONDS)
 
         class Sink:
             async def send_text(self, text: str) -> None: ...

@@ -57,9 +57,8 @@ class TickIdleTest {
 
     @Test fun a_refusal_drops_it_and_a_network_that_forgets_shortens_it() {
         assertFalse(url(new, fg = false, refused = true).contains("tick="))
-        assertTrue(url(new, fg = false, step = 1).endsWith("&tick=idle&beat=120"))
-        assertTrue(url(new, fg = false, step = 2).endsWith("&tick=idle&beat=50"))
-        assertTrue("past the last step: a tick a second, as before", url(new, fg = false, step = 3).endsWith("&tick=lite"))
+        assertTrue(url(new, fg = false, step = 1).endsWith("&tick=idle&beat=50"))
+        assertTrue("past the last step: a tick a second, as before", url(new, fg = false, step = 2).endsWith("&tick=lite"))
     }
 
     @Test fun the_step_moves_after_two_early_deaths_and_one_survival_forgives() {
@@ -71,17 +70,17 @@ class TickIdleTest {
     }
 
     @Test fun only_a_death_noticed_on_time_accuses_the_network() {
-        assertTrue("silent past the limit", IdleBeat.counts(1_000, 1_000, 240_000, 272_000))
-        assertTrue("a proxy closed it after 60 s", IdleBeat.counts(1_000, 1_000, 240_000, 61_000))
-        assertFalse("at once: the server, not a timeout", IdleBeat.counts(1_000, 1_000, 240_000, 3_000))
-        assertFalse("noticed an hour later: that was Doze", IdleBeat.counts(1_000, 1_000, 240_000, 3_600_000))
+        assertTrue("silent past the limit", IdleBeat.counts(1_000, 1_000, 120_000, 152_000))
+        assertTrue("a proxy closed it after 60 s", IdleBeat.counts(1_000, 1_000, 120_000, 61_000))
+        assertFalse("at once: the server, not a timeout", IdleBeat.counts(1_000, 1_000, 120_000, 3_000))
+        assertFalse("noticed an hour later: that was Doze", IdleBeat.counts(1_000, 1_000, 120_000, 3_600_000))
         assertFalse("not an idle socket", IdleBeat.counts(1_000, 1_000, 0, 30_000))
     }
 
     // ------------------------------------------------------------ the promise, and the watchdog
 
     @Test fun the_beat_is_read_from_the_server_and_nonsense_is_no_promise() {
-        assertEquals(240, (Protocol.parse("""{"type":"snapshot","events":[],"beat_s":240}""") as ServerMessage.Snapshot).beatS)
+        assertEquals(120, (Protocol.parse("""{"type":"snapshot","events":[],"beat_s":120}""") as ServerMessage.Snapshot).beatS)
         assertEquals(50, (Protocol.parse("""{"type":"tick","beat_s":50}""") as ServerMessage.Tick).beatS)
         for (bad in listOf("0", "-5", "86400", "\"x\"", "null", "{}")) {
             assertNull(bad, (Protocol.parse("""{"type":"tick","beat_s":$bad}""") as ServerMessage.Tick).beatS)
@@ -91,17 +90,17 @@ class TickIdleTest {
 
     @Test fun the_silence_limit_follows_the_promise() {
         assertEquals(15_000L, Watchdog.silenceLimitMs(0))
-        assertEquals(270_000L, Watchdog.silenceLimitMs(240_000))
-        assertFalse(Watchdog.isDead(true, 1_000, 500, 271_000, beatMs = 240_000))
-        assertTrue(Watchdog.isDead(true, 1_000, 500, 271_001, beatMs = 240_000))
+        assertEquals(150_000L, Watchdog.silenceLimitMs(120_000))
+        assertFalse(Watchdog.isDead(true, 1_000, 500, 151_000, beatMs = 120_000))
+        assertTrue(Watchdog.isDead(true, 1_000, 500, 151_001, beatMs = 120_000))
         assertTrue("without a promise the strict rule stays", Watchdog.isDead(true, 1_000, 500, 16_001))
     }
 
     @Test fun an_idle_link_is_never_called_live() {
-        assertEquals(Link.WATCHING, LinkRules.status(true, 10_000, 9_000, 10_001, true, true, beatMs = 240_000))
-        assertEquals(Link.WATCHING, LinkRules.status(true, 10_000, 9_000, 280_000, true, true, beatMs = 240_000))
-        assertEquals(Link.RECONNECTING, LinkRules.status(true, 10_000, 9_000, 280_001, true, true, beatMs = 240_000))
-        assertEquals("a network known to be gone wins", Link.OFFLINE, LinkRules.status(true, 10_000, 9_000, 10_001, true, false, beatMs = 240_000))
+        assertEquals(Link.WATCHING, LinkRules.status(true, 10_000, 9_000, 10_001, true, true, beatMs = 120_000))
+        assertEquals(Link.WATCHING, LinkRules.status(true, 10_000, 9_000, 160_000, true, true, beatMs = 120_000))
+        assertEquals(Link.RECONNECTING, LinkRules.status(true, 10_000, 9_000, 160_001, true, true, beatMs = 120_000))
+        assertEquals("a network known to be gone wins", Link.OFFLINE, LinkRules.status(true, 10_000, 9_000, 10_001, true, false, beatMs = 120_000))
     }
 
     @Test fun an_outage_costs_one_attempt_a_minute_off_screen_and_nothing_changes_on_screen() {
@@ -154,22 +153,22 @@ class TickIdleTest {
         val clock = { System.currentTimeMillis() + shift.get() }
         val wakes = Wakes()
         val opened = AtomicInteger(0)
-        repeat(2) { accept { it.send("""{"type":"snapshot","events":[],"beat_s":240}"""); opened.incrementAndGet() } }
+        repeat(2) { accept { it.send("""{"type":"snapshot","events":[],"beat_s":120}"""); opened.incrementAndGet() } }
         server.start()
         val client = LiveClient(scope, http, clock, { 0.0 }, wakes) { _, _ -> }
         client.start { ws("tick=idle") }
-        until("the beat is known") { client.state.value.beatMs == 240_000L }
-        until("one alarm on the deadline") { wakes.alarms.lastOrNull()?.let { it in 260_000L..270_001L } == true }
+        until("the beat is known") { client.state.value.beatMs == 120_000L }
+        until("one alarm on the deadline") { wakes.alarms.lastOrNull()?.let { it in 140_000L..150_001L } == true }
         val holds = wakes.held.get()
 
-        shift.set(200_000)
+        shift.set(100_000)
         client.nudge()
         Thread.sleep(300)
-        assertTrue("200 s of silence is what the server promised", client.state.value.connected)
+        assertTrue("100 s of silence is what the server promised", client.state.value.connected)
         assertEquals(1, opened.get())
         assertEquals("nothing woke the CPU meanwhile", holds, wakes.held.get())
 
-        shift.set(271_000)
+        shift.set(151_000)
         client.nudge() // what the alarm does
         until("reopened") { opened.get() == 2 }
         assertEquals("the first strike", 1, client.state.value.idle.strikes)
@@ -179,7 +178,7 @@ class TickIdleTest {
     @Test fun the_cpu_is_held_until_an_alert_is_handled() {
         val wakes = Wakes()
         var socket: WebSocket? = null
-        accept { it.send("""{"type":"snapshot","events":[],"beat_s":240}"""); socket = it }
+        accept { it.send("""{"type":"snapshot","events":[],"beat_s":120}"""); socket = it }
         server.start()
         val got = CopyOnWriteArrayList<ServerMessage>()
         val releasedBefore = CopyOnWriteArrayList<Boolean>()
@@ -204,7 +203,7 @@ class TickIdleTest {
 
     @Test fun another_network_reopens_an_idle_socket_at_once() {
         val opened = AtomicInteger(0)
-        repeat(2) { accept { it.send("""{"type":"snapshot","events":[],"beat_s":240}"""); opened.incrementAndGet() } }
+        repeat(2) { accept { it.send("""{"type":"snapshot","events":[],"beat_s":120}"""); opened.incrementAndGet() } }
         server.start()
         val client = LiveClient(scope, http, random = { 0.0 }) { _, _ -> }
         client.start { ws("tick=idle") }
@@ -217,7 +216,7 @@ class TickIdleTest {
     @Test fun without_network_nothing_is_tried_and_its_return_is_immediate() {
         val online = java.util.concurrent.atomic.AtomicBoolean(true)
         val opened = AtomicInteger(0)
-        repeat(2) { accept { it.send("""{"type":"snapshot","events":[],"beat_s":240}"""); opened.incrementAndGet() } }
+        repeat(2) { accept { it.send("""{"type":"snapshot","events":[],"beat_s":120}"""); opened.incrementAndGet() } }
         server.start()
         val client = LiveClient(scope, http, random = { 0.0 }, online = { online.get() }) { _, _ -> }
         client.start { ws("tick=idle") }

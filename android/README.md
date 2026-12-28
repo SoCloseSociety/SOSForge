@@ -80,10 +80,10 @@ Two layers:
 second kept the mobile radio on 73 % of the time. Off screen the app now asks for `tick=idle`: alerts,
 escalations and withdrawals are pushed at once, everything else waits for a beat.
 
-- **Beat: 240 s.** Under the 5 min at which the shorter mobile NATs forget a quiet connection, and 15
-  wake-ups an hour. A network that forgets sooner is learnt: after two early deaths the app asks for
-  120 s, then 50 s, then goes back to `tick=lite`. A change of network starts over.
-- **Dead link: 270 s at most** (beat + 30 s), on an alarm that a healthy link never lets fire. A
+- **Beat: 120 s** (the server's default, owner's choice). Well under the 5 min at which the shorter
+  mobile NATs forget a quiet connection, and 30 wake-ups an hour when nothing happens. A network that forgets sooner
+  is learnt: after two early deaths the app asks for 50 s, then goes back to `tick=lite`. A change of network starts over.
+- **Dead link: 150 s at most** (beat + 30 s), on an alarm that a healthy link never lets fire. A
   network change or loss is acted on at once, without waiting for it.
 - **Never LIVE**: the state is `Link.WATCHING`, shown with the time of the last proof.
 - **The CPU** is held (bounded wake lock) from the arrival of a message to the end of its handling: no

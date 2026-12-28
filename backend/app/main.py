@@ -1112,12 +1112,13 @@ async def api_internal_stats(request: Request) -> Response:
 
 WS_QUERY_MAX = 2000
 WS_PARAMS = (*SCOPE_PARAMS, "chunks", "tick", "beat")
-# `/ws?tick=idle`: seconds of silence before the beat. 240 by default: under
-# the 5 minutes that is the shortest idle timeout commonly seen on mobile NATs
-# (RFC 5382 asks for 2 h 4 min, operators do not all follow it), and 15 radio
-# wake-ups an hour instead of a radio that never sleeps. A client whose network
-# forgets sooner asks for less with `beat=`.
-IDLE_BEAT_SECONDS = 240
+# `/ws?tick=idle`: seconds of silence before the beat. 120 by default (owner,
+# 2026-12-28; 240 at first): a link that dies in silence is found within 150 s
+# (the beat + the client's 30 s), for 30 radio wake-ups a quiet hour instead of a
+# radio that never sleeps. Well under the 5 minutes at which the shorter mobile
+# NATs forget a quiet connection. A client whose network forgets sooner still
+# asks for less with `beat=`.
+IDLE_BEAT_SECONDS = 120
 IDLE_BEAT_MIN = 30
 IDLE_BEAT_MAX = 600
 # `chunks=1`: the snapshot a chunk-aware client opts into. Without it, the
