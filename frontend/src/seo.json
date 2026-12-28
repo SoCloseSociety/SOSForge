@@ -10,24 +10,24 @@
     "disclaimer": "SOSForge is not an official warning service. In a real emergency, your local civil protection authority is the reference."
   },
   "fr": {
-    "title": "SOSForge -- seismes, tsunamis et catastrophes en direct",
-    "description": "Seismes, tsunamis, volcans, cyclones et alertes de catastrophe dans le monde entier, en direct, depuis des sources officielles -- EMSC, USGS, NOAA, GDACS, JMA, BMKG et d'autres -- reunies en un flux temps reel, actualise chaque seconde. Gratuit, sans compte, sans cle d'API.",
-    "social": "Des flux publics officiels en un seul direct : seismes, tsunamis, volcans, cyclones et alertes, pousses vers votre navigateur chaque seconde.",
-    "heading": "SOSForge -- seismes, tsunamis et catastrophes en direct",
-    "intro": "SOSForge reunit des flux publics officiels en un seul direct : seismes, tsunamis, activite volcanique, cyclones tropicaux et alertes de catastrophe, pousses vers le navigateur par websocket avec un battement d'une seconde.",
+    "title": "SOSForge -- séismes, tsunamis et catastrophes en direct",
+    "description": "Séismes, tsunamis, volcans, cyclones et alertes de catastrophe dans le monde entier, en direct, depuis des sources officielles -- EMSC, USGS, NOAA, GDACS, JMA, BMKG et d'autres -- réunies en un flux temps réel, actualisé chaque seconde. Gratuit, sans compte, sans clé d'API.",
+    "social": "Des flux publics officiels en un seul direct : séismes, tsunamis, volcans, cyclones et alertes, poussés vers votre navigateur chaque seconde.",
+    "heading": "SOSForge -- séismes, tsunamis et catastrophes en direct",
+    "intro": "SOSForge réunit des flux publics officiels en un seul direct : séismes, tsunamis, activité volcanique, cyclones tropicaux et alertes de catastrophe, poussés vers le navigateur par websocket avec un battement d'une seconde.",
     "needsJs": "Cette page a besoin de JavaScript pour afficher la carte et le flux en direct.",
-    "sourcesHeading": "D'ou viennent les donnees",
-    "disclaimer": "SOSForge n'est pas un service d'alerte officiel. En cas d'urgence reelle, votre autorite de protection civile fait foi."
+    "sourcesHeading": "D'où viennent les données",
+    "disclaimer": "SOSForge n'est pas un service d'alerte officiel. En cas d'urgence réelle, votre autorité de protection civile fait foi."
   },
   "es": {
     "title": "SOSForge -- terremotos, tsunamis y desastres en directo",
-    "description": "Terremotos, tsunamis, volcanes, ciclones y alertas de desastre en todo el mundo, en directo, desde fuentes oficiales -- EMSC, USGS, NOAA, GDACS, JMA, BMKG y mas -- en un solo flujo en tiempo real, actualizado cada segundo. Gratis, sin cuenta, sin clave de API.",
-    "social": "Fuentes publicas oficiales en un solo directo: terremotos, tsunamis, volcanes, ciclones y alertas, enviados a su navegador cada segundo.",
+    "description": "Terremotos, tsunamis, volcanes, ciclones y alertas de desastre en todo el mundo, en directo, desde fuentes oficiales -- EMSC, USGS, NOAA, GDACS, JMA, BMKG y más -- en un solo flujo en tiempo real, actualizado cada segundo. Gratis, sin cuenta, sin clave de API.",
+    "social": "Fuentes públicas oficiales en un solo directo: terremotos, tsunamis, volcanes, ciclones y alertas, enviados a su navegador cada segundo.",
     "heading": "SOSForge -- terremotos, tsunamis y desastres en directo",
-    "intro": "SOSForge reune fuentes publicas oficiales en un solo flujo en directo: terremotos, tsunamis, actividad volcanica, ciclones tropicales y alertas de desastre, enviados al navegador por websocket con un latido de un segundo.",
-    "needsJs": "Esta pagina necesita JavaScript para mostrar el mapa y el flujo en directo.",
-    "sourcesHeading": "De donde vienen los datos",
-    "disclaimer": "SOSForge no es un servicio de alerta oficial. En una emergencia real, su autoridad de proteccion civil es la referencia."
+    "intro": "SOSForge reúne fuentes públicas oficiales en un solo flujo en directo: terremotos, tsunamis, actividad volcánica, ciclones tropicales y alertas de desastre, enviados al navegador por websocket con un latido de un segundo.",
+    "needsJs": "Esta página necesita JavaScript para mostrar el mapa y el flujo en directo.",
+    "sourcesHeading": "De dónde vienen los datos",
+    "disclaimer": "SOSForge no es un servicio de alerta oficial. En una emergencia real, su autoridad de protección civil es la referencia."
   },
   "ja": {
     "title": "SOSForge -- 地震・津波・災害のリアルタイム追跡",
