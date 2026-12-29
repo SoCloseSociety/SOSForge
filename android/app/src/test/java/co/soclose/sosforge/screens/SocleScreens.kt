@@ -102,7 +102,7 @@ abstract class SheetsBase(variant: String, scale: Float) : ScreensBase(variant, 
         assertEquals(listOf("Athens"), app.prefs.places.value.map { it.name })
     }
 
-    @Test fun d4_source_detail() = shoot("d4_source_detail", { tap(hasText(Words.source(Fixtures.snapshot.sources.first { it.connected }))) }) { Shell(start = Routes.SOURCES, onSetup = {}) }
+    @Test fun d4_source_detail() = shoot("d4_source_detail", { tap(hasText(Words.source(Fixtures.snapshot.sources.first { !it.connected }))) }) { Shell(start = Routes.SOURCES, onSetup = {}) }
 
     @Test fun d5_add_a_place_with_the_keyboard() = shoot(
         "d5_add_a_place_keyboard",
