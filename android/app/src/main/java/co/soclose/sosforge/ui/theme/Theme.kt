@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.soclose.sosforge.R
 import co.soclose.sosforge.core.net.Severity
+import co.soclose.sosforge.socle.Couleurs
+import co.soclose.sosforge.socle.LocalCouleurs
 
 /**
  * Sentinel House tokens, charte.css values to the byte. Rules kept from the House: one primary action
@@ -93,7 +95,7 @@ object SeverityFill {
 
 val Lunaire = SosColors(
     dark = true,
-    bg0 = Color(0xFF06080A),
+    bg0 = Color(0xFF05070A),
     bg1 = Color(0xFF0A0D10),
     bg2 = Color(0xFF0E1318),
     bg3 = Color(0xFF121922),
@@ -162,11 +164,11 @@ val PlexMono = FontFamily(
 /** charte.css type scale (--ts-*), in sp; nothing under 12. */
 @Immutable
 data class SosType(
-    val display: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 31.sp, letterSpacing = (-0.3).sp),
-    val title: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 25.sp, letterSpacing = (-0.2).sp),
-    val heading: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 23.sp),
-    val body: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.sp),
-    val bodyStrong: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 21.sp),
+    val display: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 31.sp, letterSpacing = (-0.3).sp),
+    val title: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 26.sp, letterSpacing = (-0.2).sp),
+    val heading: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 21.sp),
+    val body: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 22.sp),
+    val bodyStrong: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp),
     val small: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 19.sp),
     val label: TextStyle = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 18.sp),
     /** Overlines and pills: mono capitals, 12 sp (the floor), tracked. The ONLY capitals in the app. */
@@ -191,6 +193,12 @@ object Space {
     val gutter = 16.dp
 }
 
+/** The same colours, as the shared kit (socle/Socle.kt) reads them. */
+fun SosColors.socle(): Couleurs = Couleurs(
+    fil = mint, bg = bg0, bg1 = bg1, bg2 = if (dark) bg2 else bg3, bg3 = if (dark) bg3 else bg4,
+    t1 = t1, t2 = t2, t3 = t3, filet = line, fort = lineStrong, ok = mint, attention = amber, alerte = red, info = cyan,
+)
+
 val LocalSosColors = staticCompositionLocalOf { Lunaire }
 val LocalSosType = staticCompositionLocalOf { SosType() }
 
@@ -199,7 +207,7 @@ object Sos {
     val type: SosType @Composable get() = LocalSosType.current
 }
 
-/** The owner's theme: follow the system (default), Lunaire (dark) or Doux (light). */
+/** The owner's theme: Lunaire (dark, the fleet's default), Doux (light), or follow the system. */
 enum class ThemeMode(val key: String) {
     SYSTEM("system"), LUNAIRE("lunaire"), DOUX("doux");
 
@@ -211,7 +219,7 @@ enum class ThemeMode(val key: String) {
     }
 
     companion object {
-        fun fromKey(key: String?): ThemeMode = entries.firstOrNull { it.key == key } ?: SYSTEM
+        fun fromKey(key: String?): ThemeMode = entries.firstOrNull { it.key == key } ?: LUNAIRE
     }
 }
 
@@ -250,6 +258,7 @@ fun SosTheme(mode: ThemeMode = ThemeMode.SYSTEM, textScale: Float = 1f, content:
         LocalSosColors provides c,
         LocalSosType provides t,
         LocalDensity provides density,
+        LocalCouleurs provides c.socle(),
         LocalTextSelectionColors provides TextSelectionColors(handleColor = c.mint, backgroundColor = c.mint.copy(alpha = 0.3f)),
     ) {
         MaterialTheme(

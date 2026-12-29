@@ -1,14 +1,13 @@
 package co.soclose.sosforge.ui.kit
 
 // Kit: GStatsForge android 0.2.4 (GStats commit cdb56f0), ui/kit/Surfaces.kt. Kept: Card, Overline,
-// PageHero, KeyValue (+ KeyValueFit), MetaRow, ChipFlow, ChipRow, the filter chip, Section, Divider.
+// PageHero, KeyValue (+ KeyValueFit), MetaRow, Section, Divider. Chips and filters: socle/Socle.kt.
 // Changed: the PageHero thread is MINT (charte.css --fil: var(--mint)), not rose; radius 14 (--rayon).
 // Dropped: TileRow / StatTile (no tile grid in this app).
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,24 +21,27 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import co.soclose.sosforge.R
 import co.soclose.sosforge.ui.theme.Sos
 import co.soclose.sosforge.ui.theme.Space
 
@@ -74,7 +76,7 @@ fun Overline(text: String, modifier: Modifier = Modifier, color: Color? = null, 
 
 /**
  * The top of a screen answers its question in two seconds: overline, a short title, one sentence,
- * the mint thread (charte: 160 x 2), at most ONE action, then a mono meta line.
+ * the mint thread (80 x 2), at most ONE action, then a mono meta line.
  */
 @Composable
 fun PageHero(
@@ -84,9 +86,11 @@ fun PageHero(
     sentence: String? = null,
     trailing: (@Composable () -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
     meta: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth().padding(top = Space.s, bottom = Space.m)) {
+        if (onBack != null) BackRow(onBack)
         HeroTop(
             head = {
                 Column {
@@ -104,7 +108,7 @@ fun PageHero(
             Text(sentence, style = Sos.type.body, color = Sos.colors.t2)
         }
         Spacer(Modifier.height(Space.m))
-        Box(Modifier.width(160.dp).height(2.dp).background(Sos.colors.mint))
+        Box(Modifier.width(80.dp).height(2.dp).background(Sos.colors.mint))
         if (action != null) {
             Spacer(Modifier.height(Space.l))
             action()
@@ -113,6 +117,20 @@ fun PageHero(
             Spacer(Modifier.height(Space.s))
             meta()
         }
+    }
+}
+
+/** Back to where this page was opened from: a 48 dp arrow and its word, above the title. */
+@Composable
+fun BackRow(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val word = stringResource(R.string.back)
+    Row(
+        modifier.defaultMinSize(minHeight = 48.dp).clickable(role = Role.Button, onClick = onBack).padding(end = Space.m),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(22.dp), tint = Sos.colors.t1)
+        Spacer(Modifier.width(Space.s))
+        Text(word, style = Sos.type.label, color = Sos.colors.t2)
     }
 }
 
@@ -225,48 +243,3 @@ fun Section(title: String, modifier: Modifier = Modifier, meta: String? = null, 
     }
 }
 
-/** A selectable chip, filled with the text colour when on (one selection colour, like the tabs). */
-@Composable
-fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null) {
-    val c = Sos.colors
-    val shape = RoundedCornerShape(999.dp)
-    Row(
-        modifier
-            .minimumInteractiveComponentSize()
-            .clip(shape)
-            .background(if (selected) c.t1 else if (c.dark) c.bg2 else c.bg3)
-            .border(1.dp, if (selected) c.t1 else c.lineStrong, shape)
-            .clickable(role = Role.Checkbox, onClick = onClick)
-            .semantics { this.selected = selected }
-            .defaultMinSize(minHeight = 40.dp)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (leading != null) {
-            leading()
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(text, style = Sos.type.label, color = if (selected) c.onPrimary else c.t2, maxLines = 1)
-    }
-}
-
-/** A few chips that WRAP (a dial whose selected value would otherwise be cut at the edge). */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun ChipFlow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    FlowRow(
-        modifier.fillMaxWidth().padding(vertical = Space.xs),
-        horizontalArrangement = Arrangement.spacedBy(Space.s),
-        verticalArrangement = Arrangement.spacedBy(Space.s),
-    ) { content() }
-}
-
-/** A horizontally scrolling chip row (one line on the 360 dp cover, never three). */
-@Composable
-fun ChipRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = Space.xs),
-        horizontalArrangement = Arrangement.spacedBy(Space.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) { content() }
-}

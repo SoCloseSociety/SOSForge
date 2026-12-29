@@ -25,10 +25,10 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -55,6 +55,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import co.soclose.sosforge.R
 import co.soclose.sosforge.core.live.Link
+import co.soclose.sosforge.socle.LocalCalme
+import co.soclose.sosforge.socle.Squelette
 import co.soclose.sosforge.ui.theme.Sos
 import co.soclose.sosforge.ui.theme.Space
 import kotlinx.coroutines.delay
@@ -186,18 +188,17 @@ fun Banner(text: String, tone: Tone, modifier: Modifier = Modifier, title: Strin
     }
 }
 
-/** Waiting, said honestly: a spinner at once, and past 3 s "Slow connection" with the time elapsed. */
+/** Waiting, said honestly: the shape of what is coming, and past 3 s "Slow connection" with the time elapsed. */
 @Composable
 fun LoadingState(modifier: Modifier = Modifier) {
     val started = remember { System.currentTimeMillis() }
     val elapsed = (rememberNow(1_000L) - started) / 1000
     Column(
-        modifier.fillMaxWidth().padding(vertical = Space.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier.fillMaxWidth().padding(vertical = Space.s),
         verticalArrangement = Arrangement.spacedBy(Space.s),
     ) {
-        if (!ScreensMode.on) CircularProgressIndicator(Modifier.size(24.dp), color = Sos.colors.t2, strokeWidth = 2.5.dp)
         if (elapsed >= 3) Text(stringResource(R.string.slow, elapsed.toInt()), style = Sos.type.meta, color = Sos.colors.amber)
+        CompositionLocalProvider(LocalCalme provides (LocalCalme.current || ScreensMode.on)) { Squelette() }
     }
 }
 

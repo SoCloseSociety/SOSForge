@@ -4,34 +4,23 @@ package co.soclose.sosforge.ui.kit
 // SecondaryButton, TextAction. Dropped: HoldToConfirmButton (nothing here is destructive enough).
 // Changed: a label may wrap onto two lines (no fixed height on text: GStats lesson), 48 dp targets.
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import co.soclose.sosforge.socle.Bouton
 import co.soclose.sosforge.ui.theme.Sos
 
-private val Pill = RoundedCornerShape(999.dp)
 
-/** The ONE primary action of a screen: a pill filled with the text colour (House principle). */
+/** The ONE primary action of a screen, filled with the text colour (the shared kit's button). */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -41,30 +30,10 @@ fun PrimaryButton(
     loading: Boolean = false,
     icon: ImageVector? = null,
 ) {
-    val c = Sos.colors
-    Row(
-        modifier
-            .defaultMinSize(minHeight = 52.dp)
-            .alpha(if (enabled) 1f else 0.4f)
-            .clip(Pill)
-            .background(c.t1)
-            .clickable(enabled = enabled && !loading, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (loading) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = c.onPrimary, strokeWidth = 2.dp)
-            Box(Modifier.size(10.dp))
-        } else if (icon != null) {
-            Icon(icon, null, Modifier.size(18.dp), tint = c.onPrimary)
-            Box(Modifier.size(8.dp))
-        }
-        Text(text, style = Sos.type.label, color = c.onPrimary, maxLines = 3, textAlign = TextAlign.Center)
-    }
+    Bouton(text, modifier, principal = true, actif = enabled, occupe = loading, icone = icon, surAppui = onClick)
 }
 
-/** Any other action: a quiet outlined pill, optionally toned. */
+/** Any other action: a quiet outlined button; [danger] outlines it in red. */
 @Composable
 fun SecondaryButton(
     text: String,
@@ -72,27 +41,9 @@ fun SecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    tone: Color? = null,
+    danger: Boolean = false,
 ) {
-    val c = Sos.colors
-    val fg = tone ?: c.t1
-    Row(
-        modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .alpha(if (enabled) 1f else 0.4f)
-            .clip(Pill)
-            .border(1.dp, if (tone != null) tone.copy(alpha = 0.5f) else c.lineStrong, Pill)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(icon, null, Modifier.size(18.dp), tint = fg)
-            Box(Modifier.size(8.dp))
-        }
-        Text(text, style = Sos.type.label, color = fg, maxLines = 3, textAlign = TextAlign.Center)
-    }
+    Bouton(text, modifier, danger = danger, actif = enabled, icone = icon, surAppui = onClick)
 }
 
 /**
@@ -117,7 +68,7 @@ fun LinkText(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, c
 fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color? = null) {
     Box(
         modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minWidth = 44.dp, minHeight = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.CenterStart,
