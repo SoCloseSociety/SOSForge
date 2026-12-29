@@ -96,6 +96,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -367,8 +368,11 @@ fun Segments(choix: List<Choix>, actif: String?, surChoix: (String) -> Unit, mod
 }
 
 /* ---------- 3. popup ---------- */
+const val POPUP = "popup"
+
 /**
- * Feuille en bas sous 600 dp, panneau a droite au-dessus. Seul `corps` defile ; `pied` reste visible, au-dessus du
+ * Feuille en bas sous 600 dp, panneau a droite au-dessus ; dans les deux cas la hauteur de son contenu, entre les
+ * barres du systeme (la barre des taches du Fold ouvert) et le clavier. Seul `corps` defile ; `pied` reste visible, au-dessus du
  * clavier. S'il reste moins de 240 dp, titre et pied defilent avec le corps (sinon le champ n'a plus de place).
  * L'appelant garde `ouverte` et la saisie dans des rememberSaveable. Retour Android = surFermer. Une popup a la fois.
  * Sans `pied` (une liste de gestes), la croix `motFermer` se met a cote du titre.
@@ -385,9 +389,10 @@ fun Popup(
 ) {
     val f = fenetre() // lu AVANT le Dialog : la fenetre de l'app, pas celle de la popup
     val large = f.width >= 600.dp
+    val texte = LocalDensity.current // lu AVANT aussi : un Dialog repart de la densite du systeme et oubliait la taille de texte choisie dans l'app
     val calme = calme()
     val fermer = { if (fermable) surFermer() }
-    Dialog(fermer, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(fermer, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { CompositionLocalProvider(LocalDensity provides texte) {
         // le voile est le notre : sans ca le systeme en ajoute un second
         (LocalView.current.parent as? DialogWindowProvider)?.window?.let { w -> SideEffect { w.setDimAmount(0f) } }
         var dy by remember { mutableFloatStateOf(0f) }
@@ -395,23 +400,22 @@ fun Popup(
         val entree = remember { Animatable(if (calme) 0f else 1f) }
         LaunchedEffect(Unit) { entree.animateTo(0f, tween(240)) }
         BoxWithConstraints(
-            Modifier.fillMaxSize().background(Color(0xB305070A)).pointerInput(fermable) { detectTapGestures { fermer() } }.imePadding(),
+            Modifier.fillMaxSize().background(Color(0xB305070A)).pointerInput(fermable) { detectTapGestures { fermer() } }.imePadding()
+                .then(if (large) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).padding(vertical = 8.dp) else Modifier),
             contentAlignment = if (large) Alignment.CenterEnd else Alignment.BottomCenter,
         ) {
             val serre = maxHeight < 240.dp
-            // a question is two lines: beside the fold it keeps the height of its words, no empty panel under it
-            val courte = large && question
-            val forme = if (courte) RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp) else if (large) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
-            val moitie = Modifier.width(largeurPanneau(f.width))
-            val taille = if (courte) moitie.heightIn(max = plafond(f.height, true)) else if (large) moitie.fillMaxHeight() else Modifier.fillMaxWidth().heightIn(max = plafond(f.height, question))
+            val forme = if (large) RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp) else RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+            // the height of its words, never an empty panel under them
+            val taille = (if (large) Modifier.width(largeurPanneau(f.width)) else Modifier.fillMaxWidth()).heightIn(max = plafond(f.height, question))
             Column(
                 Modifier.graphicsLayer {
                     translationY = dy + if (large) 0f else entree.value * 40.dp.toPx()
                     translationX = if (large) entree.value * 40.dp.toPx() else 0f
                     alpha = 1f - entree.value
-                }.then(taille).clip(forme).background(C.bg1).border(1.dp, C.fort, forme)
+                }.then(taille).testTag(POPUP).clip(forme).background(C.bg1).border(1.dp, C.fort, forme)
                     .pointerInput(Unit) { detectTapGestures { } } // un tap dans la popup ne la ferme pas
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(if (courte) WindowInsetsSides.End else if (large) WindowInsetsSides.Vertical + WindowInsetsSides.End else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(if (large) WindowInsetsSides.End else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .then(if (serre) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(start = 20.dp, end = 20.dp, top = if (large) 24.dp else 0.dp, bottom = if (serre) 8.dp else 20.dp),
             ) {
@@ -437,7 +441,7 @@ fun Popup(
                 if (pied != null) Row((if (large) Modifier.widthIn(max = 320.dp) else Modifier).fillMaxWidth().padding(top = if (serre) 12.dp else 20.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp), content = pied)
             }
         }
-    }
+    } }
 }
 
 /** Dans le pied : Bouton("Cancel", Modifier.weight(1f).fillMaxHeight()) { ... }. Annuler d'abord ; danger = contour rouge. */
