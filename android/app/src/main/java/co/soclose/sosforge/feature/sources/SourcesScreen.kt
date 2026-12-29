@@ -3,13 +3,11 @@ package co.soclose.sosforge.feature.sources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,8 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -31,19 +29,23 @@ import co.soclose.sosforge.R
 import co.soclose.sosforge.app
 import co.soclose.sosforge.core.Fmt
 import co.soclose.sosforge.core.Words
+import co.soclose.sosforge.core.live.Link
 import co.soclose.sosforge.core.net.ApiError
 import co.soclose.sosforge.core.net.ApiException
 import co.soclose.sosforge.core.net.Iso
 import co.soclose.sosforge.core.net.SourceHealth
 import co.soclose.sosforge.feature.common.rememberLink
+import co.soclose.sosforge.socle.Bouton
+import co.soclose.sosforge.socle.CarteSuivi
+import co.soclose.sosforge.socle.Etat
+import co.soclose.sosforge.socle.Popup
+import co.soclose.sosforge.socle.delaiReprise
 import co.soclose.sosforge.ui.kit.Banner
 import co.soclose.sosforge.ui.kit.Card
 import co.soclose.sosforge.ui.kit.KeyValue
-import co.soclose.sosforge.ui.kit.LinkPill
 import co.soclose.sosforge.ui.kit.Overline
 import co.soclose.sosforge.ui.kit.PageHero
 import co.soclose.sosforge.ui.kit.ShowMore
-import co.soclose.sosforge.ui.kit.StatusPill
 import co.soclose.sosforge.ui.kit.Tone
 import co.soclose.sosforge.ui.kit.rememberNow
 import co.soclose.sosforge.ui.theme.Sos
@@ -58,7 +60,7 @@ import kotlinx.coroutines.withContext
  * read keeps what was known and says how old it is.
  */
 @Composable
-fun SourcesScreen() {
+fun SourcesScreen(onBack: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val app = ctx.app
     val feed by app.feed.collectAsStateWithLifecycle()
@@ -74,16 +76,19 @@ fun SourcesScreen() {
         // screenshots render the verbatim tick copy; they never reach the network
         if (co.soclose.sosforge.ui.kit.ScreensMode.on) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var failures = 0
             while (true) {
                 try {
                     val r = withContext(Dispatchers.IO) { app.api().sources() }
                     rest = r.sources
                     restAt = System.currentTimeMillis()
                     error = null
+                    failures = 0
                 } catch (e: ApiException) {
                     error = e.error
+                    failures++
                 }
-                delay(30_000L)
+                delay(if (failures > 0) delaiReprise(failures) else 30_000L)
             }
         }
     }
@@ -91,6 +96,9 @@ fun SourcesScreen() {
     // the REST copy carries `mode`; the tick copy is newer between reads: merge by name
     val tick = feed.sources.associateBy { it.name }
     val sources = (rest ?: feed.sources).map { s -> tick[s.name]?.copy(mode = s.mode ?: tick[s.name]?.mode) ?: s }
+    // is this list about NOW? A live tick says so, or a read that did not fail
+    val current = link == Link.LIVE || (rest != null && error == null)
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val up = sources.count { it.up }
     val degraded = sources.filter { it.degraded }
     val stats = feed.stats
@@ -99,12 +107,12 @@ fun SourcesScreen() {
         item(key = "hero") {
             PageHero(
                 title = stringResource(R.string.sources_title),
-                overline = stringResource(R.string.sources_overline),
-                sentence = if (sources.isEmpty()) stringResource(R.string.sources_none) else stringResource(R.string.sources_sentence, up, sources.size),
-                trailing = { LinkPill(link) },
+                onBack = onBack,
+                // an old list has no "right now": the outage line above says how old it is
+                sentence = if (sources.isEmpty()) stringResource(R.string.sources_none) else if (current) stringResource(R.string.sources_sentence, up, sources.size) else null,
                 meta = {
                     // a half-dead source is never counted as up, and it is said here too
-                    if (degraded.isNotEmpty()) {
+                    if (current && degraded.isNotEmpty()) {
                         Text(
                             stringResource(R.string.sources_degraded_count, degraded.size, degraded.joinToString(", ") { Words.source(it) }),
                             style = Sos.type.meta, color = Sos.colors.amber,
@@ -113,7 +121,6 @@ fun SourcesScreen() {
                 },
             )
         }
-        if (stats != null) item(key = "stats") { StatsCard(stats, feed.clients) }
         if (error != null) item(key = "err") {
             val age = if (restAt > 0) Fmt.age(ctx, (deviceNow - restAt) / 1000) else null
             Banner(
@@ -125,8 +132,13 @@ fun SourcesScreen() {
         }
         // down first, then the half-dead, then the healthy: what needs reading is at the top
         items(sources.sortedWith(compareBy<SourceHealth>({ if (!it.connected) 0 else if (it.degraded) 1 else 2 }, { Words.source(it) })), key = { it.name }) { s ->
-            SourceCard(s, now)
+            SourceCard(s, now, current) { opened = s.name }
         }
+        // figures of the live tick only: without a live link they describe a past hour
+        if (stats != null && link == Link.LIVE) item(key = "stats") { StatsCard(stats, feed.clients) }
+    }
+    sources.firstOrNull { it.name == opened }?.let { s ->
+        Popup(Words.source(s), { opened = null }, pied = { Bouton(stringResource(R.string.close), Modifier.weight(1f)) { opened = null } }) { SourceDetail(s, now) }
     }
 }
 
@@ -145,38 +157,52 @@ private fun StatsCard(s: co.soclose.sosforge.core.net.Stats, clients: Int?) {
     }
 }
 
+/** One source, live: its state, its last delivery, what fails. Everything else opens in the sheet. */
 @Composable
-private fun SourceCard(s: SourceHealth, serverNow: Long) {
+private fun SourceCard(s: SourceHealth, serverNow: Long, current: Boolean, onOpen: () -> Unit) {
     val ctx = LocalContext.current
-    Card {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(Words.source(s), style = Sos.type.heading, color = Sos.colors.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                s.mode?.let { Text(it, style = Sos.type.meta, color = Sos.colors.t3) }
-            }
-            Spacer(Modifier.width(Space.s))
-            // THREE states, not two. CLAUDE.md: a half-dead source "is `degraded` with its name in
-            // `failed_feeds`, never plain green" -- 0.1.3 drew it as a plain green "Up".
-            val (word, tone) = when {
-                !s.connected -> R.string.source_down to Tone.ALERT
-                s.degraded -> R.string.source_degraded to Tone.WATCH
-                else -> R.string.source_up to Tone.OK
-            }
-            StatusPill(stringResource(word), tone)
-        }
-        Spacer(Modifier.height(Space.xs))
-        if (s.failedNames.isNotEmpty()) {
-            Text(stringResource(R.string.source_failed_feeds, s.failedNames.joinToString(", ")), style = Sos.type.small, color = Sos.colors.amber)
-        }
-        val never = stringResource(R.string.source_never)
-        fun age(iso: String?): String = Iso.ms(iso)?.let { Fmt.age(ctx, (serverNow - it) / 1000) } ?: never
+    CarteSuivi(
+        nom = Words.source(s),
+        // the technical name only when it adds something to the readable one
+        role = s.mode ?: s.name.takeUnless { Words.source(s).replace(" ", "").contains(it.replace("_", ""), ignoreCase = true) },
+        // THREE states, not two. CLAUDE.md: a half-dead source "is `degraded` with its name in
+        // `failed_feeds`, never plain green". And a state read a while ago is an old reading, never green.
+        etat = when {
+            !current -> Etat.Inconnu
+            !s.connected -> Etat.Alerte
+            s.degraded -> Etat.Attention
+            else -> Etat.Ok
+        },
+        etatMot = stringResource(
+            when {
+                !current -> R.string.place_block_stale
+                !s.connected -> R.string.source_down
+                s.degraded -> R.string.source_degraded
+                else -> R.string.source_up
+            },
+        ),
+        vu = Iso.ms(s.lastOk)?.let { Fmt.age(ctx, (serverNow - it) / 1000) } ?: "--",
+        icone = Icons.Outlined.Sensors,
+        surAppui = onOpen,
+        tuiles = if (s.failedNames.isEmpty()) null else ({
+            Text(stringResource(R.string.source_failed_feeds, s.failedNames.joinToString(", ")), style = Sos.type.small, color = Sos.colors.amber, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }),
+    )
+}
+
+@Composable
+private fun SourceDetail(s: SourceHealth, serverNow: Long) {
+    val ctx = LocalContext.current
+    val never = stringResource(R.string.source_never)
+    val unknown = stringResource(R.string.value_unknown)
+    fun age(iso: String?): String = Iso.ms(iso)?.let { Fmt.age(ctx, (serverNow - it) / 1000) } ?: never
+    Column {
         // the freshness triple (CLAUDE.md "Source health freshness"): `last_ok` alone is true of a
         // source that has answered every poll for two days and delivered nothing
         KeyValue(stringResource(R.string.source_last_ok), age(s.lastOk))
         KeyValue(stringResource(R.string.source_last_event), age(s.lastEventAt))
         KeyValue(stringResource(R.string.source_newest_event), age(s.newestEventTime))
         KeyValue(stringResource(R.string.source_last_delivery), age(s.lastDeliveryAt))
-        val unknown = stringResource(R.string.value_unknown)
         KeyValue(stringResource(R.string.source_seen), s.eventsSeen?.toString() ?: unknown)
         KeyValue(stringResource(R.string.source_ingested), s.ingested?.toString() ?: unknown)
         KeyValue(stringResource(R.string.source_errors), s.errors?.toString() ?: unknown)

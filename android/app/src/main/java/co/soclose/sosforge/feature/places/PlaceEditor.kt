@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.provider.Settings
-import androidx.core.app.ActivityCompat
-import co.soclose.sosforge.core.sys.Fix
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -38,37 +36,44 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.soclose.sosforge.R
 import co.soclose.sosforge.app
 import co.soclose.sosforge.core.Fmt
+import co.soclose.sosforge.core.alert.AlertRules
+import co.soclose.sosforge.core.feed.isEnded
 import co.soclose.sosforge.core.geo.Place
 import co.soclose.sosforge.core.net.ApiError
 import co.soclose.sosforge.core.net.ApiException
 import co.soclose.sosforge.core.net.GeoResult
+import co.soclose.sosforge.core.sys.Fix
 import co.soclose.sosforge.core.sys.Locate
+import co.soclose.sosforge.feature.common.FeedStatusRules
+import co.soclose.sosforge.feature.common.Known
+import co.soclose.sosforge.feature.common.rememberLink
+import co.soclose.sosforge.feature.settings.SwitchRow
+import co.soclose.sosforge.socle.Choix
+import co.soclose.sosforge.socle.Filtres
 import co.soclose.sosforge.ui.kit.Card
-import co.soclose.sosforge.ui.kit.Chip
-import co.soclose.sosforge.ui.kit.ChipFlow
 import co.soclose.sosforge.ui.kit.SecondaryButton
 import co.soclose.sosforge.ui.kit.TextAction
-import co.soclose.sosforge.core.alert.AlertRules
-import co.soclose.sosforge.core.feed.isEnded
-import co.soclose.sosforge.feature.settings.SwitchRow
 import co.soclose.sosforge.ui.theme.Sos
 import co.soclose.sosforge.ui.theme.Space
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 /** The steps of "use my location": the rationale BEFORE the system prompt, then honest outcomes. */
 enum class LocateStep { IDLE, RATIONALE, LOCATING, DENIED, DENIED_FOREVER, LOCATION_OFF, FAILED }
@@ -263,35 +268,41 @@ private fun Note(text: String, action: String? = null, onAction: () -> Unit = {}
 }
 
 /**
- * One place: its name, its radius (five honest choices), country-wide warnings with their live count
- * (lesson 24: the owner decides on their own number), and a way to remove it.
+ * What a place asks for: its radius, and its country-wide warnings with their live count (lesson 24:
+ * the owner decides on their own number). Every change applies at once. [marge] is the padding of the
+ * card or sheet it sits in: the radius line slides to its edges.
  */
 @Composable
-fun PlaceCard(place: Place, onChange: (Place) -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier, below: @Composable () -> Unit = {}) {
+fun PlaceFields(place: Place, marge: Dp, fond: Color, onChange: (Place) -> Unit) {
     val ctx = LocalContext.current
     val feed by ctx.app.feed.collectAsStateWithLifecycle()
+    Column {
+        Text(stringResource(R.string.place_radius), style = Sos.type.small, color = Sos.colors.t2)
+        Filtres(
+            Place.RADII.map { Choix(it.toString(), Fmt.km(ctx, it.toDouble())) }, place.radiusKm.toString(),
+            { onChange(place.copy(radiusKm = it.toInt())) }, marge = marge, fond = fond,
+        )
+        val cc = place.countryCode ?: return@Column
+        val country = Fmt.country(cc, LocalConfiguration.current.locales[0]) ?: cc
+        val now = feed.serverNow(System.currentTimeMillis())
+        val count = remember(feed.events, cc) {
+            feed.events.count { !it.hasPosition && it.countryCode.equals(cc, true) && !it.isEnded(now) && AlertRules.rankOf(it) >= AlertRules.COUNTRY_FLOOR.rank }
+        }
+        SwitchRow(stringResource(R.string.place_country_wide, country), place.countryWide) { onChange(place.copy(countryWide = it)) }
+        // a count of a feed that was not read is no count
+        val read = count > 0 || FeedStatusRules.known(rememberLink(), feed) == Known.YES
+        Text(if (read) pluralStringResource(R.plurals.place_country_count, count, count) else stringResource(R.string.state_unread), style = Sos.type.meta, color = Sos.colors.t3)
+    }
+}
+
+/** A place inside the funnel: its name, a way to remove it, its fields. (Places shows it as a live card.) */
+@Composable
+fun PlaceCard(place: Place, onChange: (Place) -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     Card(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(place.name, style = Sos.type.heading, color = Sos.colors.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(Fmt.latLon(place.lat, place.lon), style = Sos.type.meta, color = Sos.colors.t3)
-            }
+            Text(place.name, style = Sos.type.heading, color = Sos.colors.t1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.place_remove, place.name), tint = Sos.colors.t2) }
         }
-        Text(stringResource(R.string.place_radius), style = Sos.type.small, color = Sos.colors.t2, modifier = Modifier.padding(top = Space.s))
-        ChipFlow {
-            Place.RADII.forEach { r -> Chip(Fmt.km(ctx, r.toDouble()), place.radiusKm == r, { onChange(place.copy(radiusKm = r)) }) }
-        }
-        val cc = place.countryCode
-        if (cc != null) {
-            val country = Fmt.country(cc, LocalConfiguration.current.locales[0]) ?: cc
-            val now = feed.serverNow(System.currentTimeMillis())
-            val count = remember(feed.events, cc) {
-                feed.events.count { !it.hasPosition && it.countryCode.equals(cc, true) && !it.isEnded(now) && AlertRules.rankOf(it) >= AlertRules.COUNTRY_FLOOR.rank }
-            }
-            SwitchRow(stringResource(R.string.place_country_wide, country), place.countryWide) { onChange(place.copy(countryWide = it)) }
-            Text(pluralStringResource(R.plurals.place_country_count, count, count), style = Sos.type.meta, color = Sos.colors.t3)
-        }
-        below()
+        PlaceFields(place, Space.l, if (Sos.colors.dark) Sos.colors.bg2 else Sos.colors.bg3, onChange)
     }
 }

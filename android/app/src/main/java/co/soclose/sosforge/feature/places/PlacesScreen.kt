@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.soclose.sosforge.R
 import co.soclose.sosforge.app
@@ -37,10 +39,17 @@ import co.soclose.sosforge.core.geo.Geo
 import co.soclose.sosforge.core.geo.Place
 import co.soclose.sosforge.core.net.ApiError
 import co.soclose.sosforge.core.net.PlaceBlock
+import co.soclose.sosforge.core.net.Severity
 import co.soclose.sosforge.core.net.SosEvent
 import co.soclose.sosforge.feature.common.EventRow
+import co.soclose.sosforge.feature.common.FeedStatusRules
+import co.soclose.sosforge.feature.common.Known
+import co.soclose.sosforge.feature.common.rememberLink
+import co.soclose.sosforge.socle.Bouton
+import co.soclose.sosforge.socle.CarteSuivi
+import co.soclose.sosforge.socle.Etat
+import co.soclose.sosforge.socle.Popup
 import co.soclose.sosforge.ui.kit.LoadingState
-import co.soclose.sosforge.ui.kit.Overline
 import co.soclose.sosforge.ui.kit.PageHero
 import co.soclose.sosforge.ui.kit.PrimaryButton
 import co.soclose.sosforge.ui.kit.ShowMore
@@ -65,6 +74,20 @@ object Nearby {
             .toList()
 }
 
+/** A place's state in one shape and one word. "Quiet" needs a feed that was really read. Pure (SocleTest). */
+enum class Watched { QUIET, NEARBY, SEVERE, CHECKING, UNREAD;
+
+    companion object {
+        fun of(near: List<SosEvent>, known: Known): Watched = when {
+            near.any { it.severityOf.rank >= Severity.SEVERE.rank } -> SEVERE
+            near.isNotEmpty() -> NEARBY
+            known == Known.YES -> QUIET
+            known == Known.LOADING -> CHECKING
+            else -> UNREAD
+        }
+    }
+}
+
 /** Places: the zones the owner watches, each with what is happening inside it right now. */
 @Composable
 fun PlacesScreen(onOpen: (String) -> Unit) {
@@ -72,8 +95,15 @@ fun PlacesScreen(onOpen: (String) -> Unit) {
     val app = ctx.app
     val places by app.prefs.places.collectAsStateWithLifecycle()
     val feed by app.feed.collectAsStateWithLifecycle()
-    val now = feed.serverNow(rememberNow(5_000L))
+    val deviceNow = rememberNow(5_000L)
+    val now = feed.serverNow(deviceNow)
+    val known = FeedStatusRules.known(rememberLink(), feed)
+    // one sheet at a time: each of these replaces the other
     var adding by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    // the briefing left open, held above the grid: folding changes the columns, not what is open
+    var briefing by rememberSaveable { mutableStateOf<String?>(null) }
     val (w, _) = windowDp()
     val two = twoColumns(w)
 
@@ -86,49 +116,46 @@ fun PlacesScreen(onOpen: (String) -> Unit) {
         item(key = "hero") {
             PageHero(
                 title = stringResource(R.string.places_title),
-                overline = stringResource(R.string.places_overline),
                 sentence = stringResource(R.string.places_sentence),
-                action = if (!adding && places.size < Place.MAX_PLACES) {
+                action = if (places.size < Place.MAX_PLACES) {
                     { PrimaryButton(stringResource(R.string.places_add), { adding = true }, icon = Icons.Outlined.AddLocationAlt) }
                 } else null,
-                meta = { Text(pluralStringResource(R.plurals.places_count, places.size, places.size), style = Sos.type.meta, color = Sos.colors.t3) },
             )
         }
-        if (adding) item(key = "adder") {
-            Column {
-                Overline(stringResource(R.string.places_add))
-                Spacer(Modifier.height(Space.s))
-                PlaceAdder(onAdd = { p ->
-                    save(places + p)
-                    adding = false
-                }, onLocated = { adding = false })
-                TextAction(stringResource(R.string.cancel), { adding = false })
-            }
-        }
-        if (places.isEmpty() && !adding) item(key = "empty") {
+        if (places.isEmpty()) item(key = "empty") {
             StateBlock(stringResource(R.string.places_empty_title), body = stringResource(R.string.places_empty_body), icon = Icons.Outlined.Place)
         }
         val chunks = if (two) places.chunked(2) else places.map { listOf(it) }
         items(chunks, key = { c -> c.joinToString { it.id } }) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 row.forEach { p ->
-                    val near = remember(feed.events, p, now / 30_000L) { Nearby.of(p, feed.events, now) }
-                    PlaceCard(
-                        p,
-                        onChange = { np -> save(places.map { if (it.id == np.id) np else it }) },
-                        onRemove = { save(places.filter { it.id != p.id }) },
+                    val near = remember(feed.events, p, now / 30_000L) { Nearby.of(p, feed.events, now, max = Int.MAX_VALUE) }
+                    val state = Watched.of(near.map { it.first }, known)
+                    CarteSuivi(
+                        nom = p.name,
+                        role = stringResource(R.string.place_within, Fmt.km(ctx, p.radiusKm.toDouble())),
+                        etat = when (state) {
+                            Watched.QUIET -> Etat.Ok
+                            Watched.NEARBY -> Etat.Attention
+                            Watched.SEVERE -> Etat.Alerte
+                            Watched.CHECKING, Watched.UNREAD -> Etat.Inconnu
+                        },
+                        etatMot = when (state) {
+                            Watched.QUIET -> stringResource(R.string.state_quiet)
+                            Watched.NEARBY, Watched.SEVERE -> pluralStringResource(R.plurals.place_nearby, near.size, near.size)
+                            Watched.CHECKING -> stringResource(R.string.live_title_checking)
+                            Watched.UNREAD -> stringResource(R.string.state_unread)
+                        },
+                        vu = FeedStatusRules.dataAt(feed)?.let { Fmt.age(ctx, (deviceNow - it).coerceAtLeast(0) / 1000) },
+                        icone = Icons.Outlined.Place,
                         modifier = Modifier.weight(1f),
+                        surAppui = { editing = p.id },
                     ) {
-                        Spacer(Modifier.height(Space.s))
-                        Overline(stringResource(R.string.places_nearest))
-                        if (near.isEmpty() && feed.snapshotRemaining > 0) {
-                            Text(stringResource(R.string.live_loading_rest), style = Sos.type.small, color = Sos.colors.t3)
-                        } else if (near.isEmpty()) {
-                            Text(stringResource(R.string.places_quiet, p.radiusKm), style = Sos.type.small, color = Sos.colors.t3)
-                        } else {
-                            near.forEach { (e, _) -> EventRow(e, now, listOf(p), selected = false, onClick = { onOpen(e.id) }) }
+                        Column {
+                            if (state == Watched.QUIET) Text(stringResource(R.string.places_quiet, p.radiusKm), style = Sos.type.small, color = Sos.colors.t2)
+                            near.take(3).forEach { (e, _) -> EventRow(e, now, listOf(p), selected = false, onClick = { onOpen(e.id) }) }
+                            PlaceBriefing(p, open = briefing == p.id) { briefing = if (briefing == p.id) null else p.id }
                         }
-                        PlaceBriefing(p)
                     }
                 }
                 if (row.size == 1 && two) Spacer(Modifier.weight(1f))
@@ -137,6 +164,39 @@ fun PlacesScreen(onOpen: (String) -> Unit) {
         item(key = "privacy") {
             Text(stringResource(R.string.places_privacy), style = Sos.type.meta, color = Sos.colors.t3, modifier = Modifier.fillMaxWidth())
         }
+    }
+
+    val cancel = stringResource(R.string.cancel)
+    val half = Modifier.fillMaxHeight()
+    if (adding) Popup(
+        stringResource(R.string.places_add), { adding = false },
+        pied = { Bouton(cancel, half.weight(1f)) { adding = false } },
+    ) {
+        PlaceAdder(onAdd = { p ->
+            save(places + p)
+            adding = false
+        }, onLocated = { adding = false })
+    }
+    places.firstOrNull { it.id == editing }?.let { p ->
+        Popup(
+            p.name, { editing = null },
+            pied = {
+                Bouton(stringResource(R.string.place_remove_do), half.weight(1f), danger = true) { editing = null; removing = p.id }
+                Bouton(stringResource(R.string.done), half.weight(1f), principal = true) { editing = null }
+            },
+        ) {
+            PlaceFields(p, 20.dp, Sos.colors.bg1) { np -> save(places.map { if (it.id == np.id) np else it }) }
+            Text(Fmt.latLon(p.lat, p.lon), style = Sos.type.meta, color = Sos.colors.t3)
+        }
+    }
+    places.firstOrNull { it.id == removing }?.let { p ->
+        Popup(
+            stringResource(R.string.place_remove_ask, p.name), { removing = null }, question = true,
+            pied = {
+                Bouton(cancel, half.weight(1f)) { removing = null }
+                Bouton(stringResource(R.string.place_remove_do), half.weight(1f), danger = true) { removing = null; save(places.filter { it.id != p.id }) }
+            },
+        ) { Text(stringResource(R.string.place_remove_body), style = Sos.type.body, color = Sos.colors.t2) }
     }
 }
 
@@ -152,13 +212,12 @@ fun PlacesScreen(onOpen: (String) -> Unit) {
  * presenting a part as the whole.
  */
 @Composable
-private fun PlaceBriefing(p: Place) {
+private fun PlaceBriefing(p: Place, open: Boolean, onToggle: () -> Unit) {
     val ctx = LocalContext.current
     val app = ctx.app
     val version by app.version.collectAsStateWithLifecycle()
     val reports by app.place.collectAsStateWithLifecycle()
     val read = reports[p.id]
-    var open by rememberSaveable(p.id) { mutableStateOf(false) }
     val deviceNow = rememberNow(10_000L)
 
     // asked for only when the owner opens it: a report that nobody reads still spends the budget the
@@ -169,8 +228,7 @@ private fun PlaceBriefing(p: Place) {
     if (version?.has(co.soclose.sosforge.core.net.ApiVersion.PLACE) == false || read?.offered == false) return
 
     Spacer(Modifier.height(Space.s))
-    Overline(stringResource(R.string.place_report_overline))
-    TextAction(stringResource(if (open) R.string.show_less else R.string.place_report_open), { open = !open })
+    TextAction(stringResource(if (open) R.string.show_less else R.string.place_report_open), onToggle)
     if (!open) return
 
     val r = read?.report

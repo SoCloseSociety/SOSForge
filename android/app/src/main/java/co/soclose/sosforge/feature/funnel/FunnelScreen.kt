@@ -79,11 +79,11 @@ import co.soclose.sosforge.core.watch.WatchRules
 import co.soclose.sosforge.feature.places.PlaceAdder
 import co.soclose.sosforge.feature.places.PlaceCard
 import co.soclose.sosforge.feature.settings.SeverityFloorChips
+import co.soclose.sosforge.socle.Choix
+import co.soclose.sosforge.socle.FiltresMulti
 import co.soclose.sosforge.ui.kit.Banner
 import co.soclose.sosforge.ui.kit.Breakpoints
 import co.soclose.sosforge.ui.kit.Card
-import co.soclose.sosforge.ui.kit.Chip
-import co.soclose.sosforge.ui.kit.ChipFlow
 import co.soclose.sosforge.ui.kit.KeyValue
 import co.soclose.sosforge.ui.kit.PageHero
 import co.soclose.sosforge.ui.kit.PrimaryButton
@@ -111,7 +111,7 @@ enum class Step { WELCOME, PLACES, KINDS, NOTIFY, BACKGROUND, DONE;
 /**
  * Lane K's illustrations (kie.ai nano-banana-pro, 27 Oct 2026; _apk-drops/sosforge/onboarding-art/
  * manifest.json): one per step and theme, 1080 x 806 WebP, their flat background equal to the theme's
- * bg0 (#06080a Lunaire, #f3ecdf Doux), so they sit on the page with no frame. Illustrations, never
+ * bg0 (#05070a Lunaire, one step from the art's #06080a, #f3ecdf Doux), so they sit on the page with no frame. Illustrations, never
  * data: no real map, no marker, no text, no severity colour (the manifest's rule).
  */
 internal object OnboardArt {
@@ -246,19 +246,18 @@ fun FunnelScreen(onDone: () -> Unit, start: Step = Step.WELCOME) {
             Step.KINDS -> {
                 PageHero(title = stringResource(R.string.fkinds_title), overline = overline, sentence = stringResource(R.string.fkinds_sentence))
                 Text(stringResource(R.string.fkinds_what), style = Sos.type.small, color = Sos.colors.t2)
-                ChipFlow {
-                    Kind.entries.forEach { k ->
-                        val on = k.key in alerts.kinds
-                        Chip(stringResource(Words.kinds(k)), on, {
-                            val next = if (on) alerts.kinds - k.key else alerts.kinds + k.key
-                            // never an empty set: nothing at all would be a silent switch-off
-                            if (next.isNotEmpty()) app.prefs.setAlerts(alerts.copy(kinds = next))
-                        })
-                    }
-                }
+                FiltresMulti(
+                    Kind.entries.map { Choix(it.key, stringResource(Words.kinds(it))) }, alerts.kinds,
+                    { k ->
+                        val next = if (k in alerts.kinds) alerts.kinds - k else alerts.kinds + k
+                        // never an empty set: nothing at all would be a silent switch-off
+                        if (next.isNotEmpty()) app.prefs.setAlerts(alerts.copy(kinds = next))
+                    },
+                    marge = Space.xl,
+                )
                 Spacer(Modifier.height(Space.m))
                 Text(stringResource(R.string.fkinds_floor), style = Sos.type.small, color = Sos.colors.t2)
-                SeverityFloorChips(alerts.floor) { app.prefs.setAlerts(alerts.copy(minSeverity = it.key)) }
+                SeverityFloorChips(alerts.floor, marge = Space.xl) { app.prefs.setAlerts(alerts.copy(minSeverity = it.key)) }
                 Spacer(Modifier.height(Space.s))
                 Text(stringResource(R.string.fkinds_note), style = Sos.type.meta, color = Sos.colors.t3)
             }

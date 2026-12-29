@@ -32,6 +32,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,13 +51,15 @@ import co.soclose.sosforge.core.sys.Diagnostics
 import co.soclose.sosforge.core.watch.WatchMode
 import co.soclose.sosforge.core.watch.WatchRules
 import co.soclose.sosforge.feature.common.rememberLink
+import co.soclose.sosforge.socle.Choix
+import co.soclose.sosforge.socle.Filtres
+import co.soclose.sosforge.socle.Segments
 import co.soclose.sosforge.ui.kit.Card
-import co.soclose.sosforge.ui.kit.Chip
-import co.soclose.sosforge.ui.kit.ChipFlow
 import co.soclose.sosforge.ui.kit.KeyValue
 import co.soclose.sosforge.ui.kit.PageHero
 import co.soclose.sosforge.ui.kit.SecondaryButton
 import co.soclose.sosforge.ui.kit.Section
+import co.soclose.sosforge.ui.kit.SeverityGlyph
 import co.soclose.sosforge.ui.kit.ShowMore
 import co.soclose.sosforge.ui.kit.TextAction
 import co.soclose.sosforge.ui.kit.navFor
@@ -72,7 +75,7 @@ import kotlinx.coroutines.launch
 val LANGS = listOf("en" to "English", "fr" to "Français", "es" to "Español", "ja" to "日本語", "id" to "Indonesia")
 
 @Composable
-fun SettingsScreen(onSetup: () -> Unit) {
+fun SettingsScreen(onSetup: () -> Unit, onBack: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val app = ctx.app
     val prefs = app.prefs
@@ -112,9 +115,9 @@ fun SettingsScreen(onSetup: () -> Unit) {
                 Text(stringResource(R.string.set_quiet_rule), style = Sos.type.small, color = Sos.colors.t2)
                 if (quiet.enabled) {
                     Text(stringResource(R.string.set_quiet_from), style = Sos.type.small, color = Sos.colors.t2, modifier = Modifier.padding(top = Space.s))
-                    ChipFlow { listOf(21 * 60, 22 * 60, 23 * 60, 0).forEach { m -> Chip(Fmt.hm(m), quiet.fromMin == m, { prefs.setQuiet(quiet.copy(fromMin = m)) }) } }
+                    Dial(listOf(21 * 60, 22 * 60, 23 * 60, 0).map { Choix(it.toString(), Fmt.hm(it)) }, quiet.fromMin.toString()) { prefs.setQuiet(quiet.copy(fromMin = it.toInt())) }
                     Text(stringResource(R.string.set_quiet_to), style = Sos.type.small, color = Sos.colors.t2)
-                    ChipFlow { listOf(6 * 60, 7 * 60, 8 * 60, 9 * 60).forEach { m -> Chip(Fmt.hm(m), quiet.toMin == m, { prefs.setQuiet(quiet.copy(toMin = m)) }) } }
+                    Dial(listOf(6 * 60, 7 * 60, 8 * 60, 9 * 60).map { Choix(it.toString(), Fmt.hm(it)) }, quiet.toMin.toString()) { prefs.setQuiet(quiet.copy(toMin = it.toInt())) }
                     if (status.held > 0) Text(pluralStringResource(R.plurals.set_quiet_held, status.held, status.held, Fmt.hm(quiet.toMin)), style = Sos.type.small, color = Sos.colors.amber)
                 }
             }
@@ -183,27 +186,26 @@ fun SettingsScreen(onSetup: () -> Unit) {
             Card {
                 Text(stringResource(R.string.set_language), style = Sos.type.small, color = Sos.colors.t2)
                 val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-                ChipFlow {
-                    Chip(stringResource(R.string.set_system), current.isEmpty(), { AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList()) })
-                    LANGS.forEach { (tag, name) ->
-                        Chip(name, current.startsWith(tag) || (tag == "id" && current.startsWith("in")), { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag)) })
-                    }
-                }
+                Dial(
+                    listOf(Choix("", stringResource(R.string.set_system))) + LANGS.map { (tag, name) -> Choix(tag, name) },
+                    if (current.isEmpty()) "" else LANGS.firstOrNull { (tag, _) -> current.startsWith(tag) || (tag == "id" && current.startsWith("in")) }?.first,
+                ) { AppCompatDelegate.setApplicationLocales(if (it.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(it)) }
                 Text(stringResource(R.string.set_theme), style = Sos.type.small, color = Sos.colors.t2, modifier = Modifier.padding(top = Space.s))
-                ChipFlow {
-                    Chip(stringResource(R.string.set_system), theme == ThemeMode.SYSTEM, { prefs.setTheme(ThemeMode.SYSTEM) })
-                    Chip(stringResource(R.string.theme_lunaire), theme == ThemeMode.LUNAIRE, { prefs.setTheme(ThemeMode.LUNAIRE) })
-                    Chip(stringResource(R.string.theme_doux), theme == ThemeMode.DOUX, { prefs.setTheme(ThemeMode.DOUX) })
-                }
-                Text(stringResource(R.string.set_text_size), style = Sos.type.small, color = Sos.colors.t2, modifier = Modifier.padding(top = Space.s))
-                ChipFlow {
-                    TextSize.entries.forEach { t ->
-                        Chip(stringResource(textLabel(t)), textSize == t, { prefs.setTextSize(t) })
-                    }
+                Spacer(Modifier.height(Space.xs))
+                Segments(
+                    listOf(
+                        Choix(ThemeMode.LUNAIRE.key, stringResource(R.string.theme_lunaire)),
+                        Choix(ThemeMode.DOUX.key, stringResource(R.string.theme_doux)),
+                        Choix(ThemeMode.SYSTEM.key, stringResource(R.string.set_system)),
+                    ),
+                    theme.key, { prefs.setTheme(ThemeMode.fromKey(it)) },
+                )
+                if (onBack == null) {
+                    Text(stringResource(R.string.set_text_size), style = Sos.type.small, color = Sos.colors.t2, modifier = Modifier.padding(top = Space.s))
+                    TextSizeChoice()
                 }
             }
         }
-
         Section(stringResource(R.string.set_server)) {
             Card {
                 if (co.soclose.sosforge.core.net.DevHosts.OVERRIDE) ServerEditor(origin)
@@ -214,13 +216,15 @@ fun SettingsScreen(onSetup: () -> Unit) {
         Section(stringResource(R.string.set_diagnostics)) {
             Card {
                 val notifier = app.notifier
+                var all by rememberSaveable { mutableStateOf(false) }
                 KeyValue(stringResource(R.string.diag_notif_permission), stringResource(if (Diagnostics.notificationPermission(ctx)) R.string.diag_granted else R.string.diag_refused))
+                if (status.blocked > 0) Text(pluralStringResource(R.plurals.diag_blocked, status.blocked, status.blocked), style = Sos.type.small, color = Sos.colors.amber)
+                TextAction(stringResource(R.string.diag_open_notif_settings), { runCatching { ctx.startActivity(Diagnostics.notificationSettings(ctx)) } })
+                if (all) {
                 KeyValue(stringResource(R.string.diag_appops), Diagnostics.notificationAppOp(ctx))
                 KeyValue(stringResource(R.string.ch_extreme_name), Diagnostics.importanceWord(notifier.channelImportance(Notifier.CH_EXTREME)))
                 KeyValue(stringResource(R.string.ch_severe_name), Diagnostics.importanceWord(notifier.channelImportance(Notifier.CH_SEVERE)))
                 KeyValue(stringResource(R.string.ch_digest_name), Diagnostics.importanceWord(notifier.channelImportance(Notifier.CH_DIGEST)))
-                if (status.blocked > 0) Text(pluralStringResource(R.plurals.diag_blocked, status.blocked, status.blocked), style = Sos.type.small, color = Sos.colors.amber)
-                TextAction(stringResource(R.string.diag_open_notif_settings), { runCatching { ctx.startActivity(Diagnostics.notificationSettings(ctx)) } })
                 val nav = navFor(w, h)
                 KeyValue(
                     stringResource(R.string.diag_window),
@@ -253,6 +257,8 @@ fun SettingsScreen(onSetup: () -> Unit) {
                 ).joinToString("\n")
                 Text(stringResource(R.string.diag_socket), style = Sos.type.small, color = Sos.colors.t2, modifier = Modifier.padding(top = Space.s))
                 ShowMore(socket, collapsedLines = 1, mono = true)
+                }
+                TextAction(stringResource(if (all) R.string.show_less else R.string.show_more), { all = !all })
             }
         }
         Spacer(Modifier.height(Space.l))
@@ -261,7 +267,7 @@ fun SettingsScreen(onSetup: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.s)) {
-        PageHero(title = stringResource(R.string.set_title), overline = stringResource(R.string.set_overline))
+        PageHero(title = stringResource(R.string.set_title), onBack = onBack)
         if (two) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
                 Column(Modifier.weight(1f)) { left() }
@@ -273,6 +279,19 @@ fun SettingsScreen(onSetup: () -> Unit) {
         }
     }
 }
+
+/** The text size: in Menu on the closed screen, in Settings beside the rail. One home at a time. */
+@Composable
+fun TextSizeChoice() {
+    val prefs = LocalContext.current.app.prefs
+    val size by prefs.textSize.collectAsStateWithLifecycle()
+    Dial(TextSize.entries.map { Choix(it.name, stringResource(textLabel(it))) }, size.name) { prefs.setTextSize(TextSize.valueOf(it)) }
+}
+
+/** One line of choices inside a card: it slides to the card's own edges, never a second line. */
+@Composable
+private fun Dial(choices: List<Choix>, selected: String?, onPick: (String) -> Unit) =
+    Filtres(choices, selected, onPick, marge = Space.l, fond = if (Sos.colors.dark) Sos.colors.bg2 else Sos.colors.bg3)
 
 fun textLabel(t: TextSize): Int = when (t) {
     TextSize.SMALL -> R.string.text_small
@@ -296,16 +315,16 @@ fun SwitchRow(label: String, checked: Boolean, enabled: Boolean = true, onChange
     }
 }
 
-/** Severity floor chips, shared with the funnel. */
+/** The severity floor, shared with the funnel: one line, each rank with its own shape. */
 @Composable
-fun SeverityFloorChips(selected: Severity, onPick: (Severity) -> Unit) {
-    ChipFlow {
-        listOf(Severity.MINOR, Severity.MODERATE, Severity.SEVERE, Severity.EXTREME).forEach { s ->
-            Chip(stringResource(Words.severity(s)), selected == s, { onPick(s) }, leading = { co.soclose.sosforge.ui.kit.SeverityGlyph(s, size = 10.dp, color = if (selected == s) Sos.colors.onPrimary else null) })
-        }
-    }
+fun SeverityFloorChips(selected: Severity, marge: Dp = 0.dp, onPick: (Severity) -> Unit) {
+    Filtres(
+        listOf(Severity.MINOR, Severity.MODERATE, Severity.SEVERE, Severity.EXTREME).map { s ->
+            Choix(s.key, stringResource(Words.severity(s)), signe = { SeverityGlyph(s, size = 10.dp) })
+        },
+        selected.key, { k -> Severity.entries.firstOrNull { it.key == k }?.let(onPick) }, marge = marge,
+    )
 }
-
 
 @Composable
 private fun MetaRowCompat(content: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit) = co.soclose.sosforge.ui.kit.MetaRow(content = content)
