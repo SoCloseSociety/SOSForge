@@ -18,7 +18,7 @@ import androidx.compose.ui.platform.LocalConfiguration
  *   width >= 600                 LEFT rail, labels    (Fold inner 752 and 835, tablets)
  *   width >= 600, height < 480   LEFT rail, icons only (a phone in landscape)
  *   width >= 600 AND 300 dp left for each pane beside the rail: two columns (list + detail, or two
- *                                stacks of cards). Fold inner 752: 632 dp beside the rail, two panes of 316.
+ *                                stacks of cards). Fold inner 752: 616 dp beside the rail, two panes of 308.
  *   otherwise                    ONE reading column, 560 dp at most
  * ONE width frontier, on the WINDOW: 600 (the fleet's rule of 2026-12-29: 600 and 1000 only, nothing
  * within 40 dp of 752). The old 780 sat 28 dp above the Fold's inner screen and left it in one column.
@@ -33,6 +33,9 @@ object Breakpoints {
     /** The rail's own width, with labels and with icons only (socle/Socle.kt, Coque). */
     const val RAIL_WIDTH_DP = 120
     const val RAIL_ICONS_WIDTH_DP = 68
+
+    /** Beside the labelled rail the shell adds this on each side of a page (not the map): its 16 dp gutter becomes 24. */
+    const val WIDE_EDGE_DP = 8
 
     /** The longest line a page lets run when it stands in one column (about 70 characters). */
     const val READING_DP = 560
@@ -60,7 +63,7 @@ fun navFor(widthDp: Int, heightDp: Int): NavSpec = when {
 
 /** The width the page really gets: the window minus the left rail when there is one. Pure. */
 fun contentWidthDp(widthDp: Int, heightDp: Int): Int = widthDp - navFor(widthDp, heightDp).let {
-    if (it.place == NavPlace.BOTTOM_BAR) 0 else if (it.labels) Breakpoints.RAIL_WIDTH_DP else Breakpoints.RAIL_ICONS_WIDTH_DP
+    if (it.place == NavPlace.BOTTOM_BAR) 0 else if (it.labels) Breakpoints.RAIL_WIDTH_DP + 2 * Breakpoints.WIDE_EDGE_DP else Breakpoints.RAIL_ICONS_WIDTH_DP
 }
 
 /** Two content columns? From 600 dp of window, when each pane keeps 300 dp beside the rail. Pure. */

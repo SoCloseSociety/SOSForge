@@ -129,7 +129,7 @@ fun EventDetail(id: String, onBack: () -> Unit, onMap: () -> Unit, showBack: Boo
         Header(e, now)
         Spacer(Modifier.height(Space.l))
         // wraps at Extra large on the 360 dp cover instead of pushing Share off the card
-        MetaRow(if (wide) Modifier.widthIn(max = 220.dp) else Modifier) {
+        MetaRow(if (wide) Modifier.widthIn(max = 212.dp) else Modifier) {
             PrimaryButton(stringResource(R.string.detail_show_map), onMap, enabled = e.hasPosition, icon = Icons.Outlined.Map)
             SecondaryButton(stringResource(R.string.detail_share), { share(ctx, e, app.prefs.origin.value) }, icon = Icons.Outlined.Share)
         }

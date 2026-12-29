@@ -4,8 +4,8 @@ package co.soclose.sosforge.ui.nav
 // pages a person comes for, plus Menu; from 600 dp a LEFT rail with every page and no Menu. The NavHost
 // sits in ONE place of the tree, so folding the phone changes the menu around the page, not the page.
 
+import co.soclose.sosforge.ui.kit.Breakpoints
 import android.net.Uri
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Map
@@ -34,10 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -158,9 +155,6 @@ fun Shell(start: String = Routes.LIVE, onSetup: () -> Unit) {
         portes = TABS.map { Porte(it.route, stringResource(it.label), it.icon, it.where) },
         active = lit,
         surChoix = { door -> if (door == lit) nav.top(door) else nav.tab(door) },
-        tete = {
-            Image(painterResource(R.drawable.ic_mark), null, Modifier.padding(vertical = Space.m).size(40.dp).clip(RoundedCornerShape(10.dp)))
-        },
     ) {
         Column(Modifier.fillMaxSize().background(Sos.colors.bg0).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
             Outage()
@@ -168,23 +162,30 @@ fun Shell(start: String = Routes.LIVE, onSetup: () -> Unit) {
                 // Sources and Settings: under Menu on the bar (an arrow back), doors of their own on the rail
                 val up: (() -> Unit)? = if (bar) ({ nav.top(Routes.MENU) }) else null
                 NavHost(controller, startDestination = start, modifier = Modifier.fillMaxSize()) {
-                    composable(Routes.LIVE) { LiveScreen(onOpen = nav::event, onPlaces = { nav.tab(Routes.PLACES) }, onMap = { nav.map(it) }) }
+                    composable(Routes.LIVE) { Page { LiveScreen(onOpen = nav::event, onPlaces = { nav.tab(Routes.PLACES) }, onMap = { nav.map(it) }) } }
                     composable(Routes.MAP, arguments = listOf(navArgument("focus") { type = NavType.StringType; nullable = true; defaultValue = null })) {
                         MapScreen(focusId = it.arguments?.getString("focus"), onOpen = nav::event)
                     }
-                    composable(Routes.PLACES) { PlacesScreen(onOpen = nav::event) }
-                    composable(Routes.MENU) { MenuScreen(onOpen = nav::under, onSetup = onSetup) }
-                    composable(Routes.SOURCES) { SourcesScreen(onBack = up) }
-                    composable(Routes.SETTINGS) { SettingsScreen(onSetup = onSetup, onBack = up) }
+                    composable(Routes.PLACES) { Page { PlacesScreen(onOpen = nav::event) } }
+                    composable(Routes.MENU) { Page { MenuScreen(onOpen = nav::under, onSetup = onSetup) } }
+                    composable(Routes.SOURCES) { Page { SourcesScreen(onBack = up) } }
+                    composable(Routes.SETTINGS) { Page { SettingsScreen(onSetup = onSetup, onBack = up) } }
                     composable(Routes.EVENT, arguments = listOf(navArgument("id") { type = NavType.StringType })) {
                         val id = it.arguments?.getString("id").orEmpty()
-                        EventDetail(id, onBack = { nav.back() }, onMap = { nav.map(id) })
+                        Page { EventDetail(id, onBack = { nav.back() }, onMap = { nav.map(id) }) }
                     }
                 }
             }
         }
     }
 }
+
+/** A page beside the labelled rail: the shell's edge on each side. The map keeps its whole width. */
+@Composable
+private fun Page(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().padding(horizontal = wideEdge())) { content() }
+
+@Composable
+private fun wideEdge() = windowDp().let { (w, h) -> navFor(w, h) }.let { if (it.place == NavPlace.LEFT_RAIL && it.labels) Breakpoints.WIDE_EDGE_DP.dp else 0.dp }
 
 /**
  * The feed is not live: said ONCE, above every page, with its age. An alert app whose link is down must
@@ -195,5 +196,5 @@ fun Shell(start: String = Routes.LIVE, onSetup: () -> Unit) {
 private fun Outage() {
     val feed by LocalContext.current.app.feed.collectAsStateWithLifecycle()
     val link = rememberLink()
-    if (link != Link.NOT_WANTED) FeedBanner(link, feed, Modifier.padding(horizontal = Space.gutter, vertical = Space.s))
+    if (link != Link.NOT_WANTED) FeedBanner(link, feed, Modifier.padding(horizontal = Space.gutter + wideEdge(), vertical = Space.s))
 }
