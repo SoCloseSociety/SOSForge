@@ -485,7 +485,10 @@ export default function App() {
         <div className="brand">
           {/* The only heading present at all times. Without it a screen-reader
               user pressing H landed on the map legend, or on nothing. */}
-          <h1>SOSForge</h1>
+          <h1>
+            <img className="brand-mark" src="/icon-192.png" alt="" width={26} height={26} />
+            SOSForge
+          </h1>
           <span className="tagline">{t("app.tagline")}</span>
         </div>
         <span className="spacer" />

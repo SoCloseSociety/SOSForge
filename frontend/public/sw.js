@@ -36,7 +36,8 @@
 // House restyle; without the bump a returning visitor kept the old one.
 // v3 (2026-10-27): the basemap caches, the build's hashed bundles precached
 // at install, /plate-boundaries.json precached, /download/ files left alone.
-const CACHE_VERSION = 'v3'
+// v4 (2026-12-29): the new icon, at the same URLs.
+const CACHE_VERSION = 'v4'
 const SHELL_CACHE = `sosforge-shell-${CACHE_VERSION}`
 const RUNTIME_CACHE = `sosforge-runtime-${CACHE_VERSION}`
 
@@ -62,6 +63,7 @@ const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/icon-192.png',
   '/icon-512.png',
+  '/icon-maskable-512.png',
   '/plate-boundaries.json',
 ]
 

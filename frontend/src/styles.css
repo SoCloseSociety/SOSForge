@@ -575,6 +575,21 @@ a {
   letter-spacing: var(--ls-title);
 }
 
+/* The mark, only where the bar has room for it: on a phone the one-row header
+   (measured below) has none, and the name alone says the same thing. */
+.brand-mark {
+  display: none;
+  border-radius: 6px;
+  vertical-align: -6px;
+  margin-right: 8px;
+}
+
+@media (min-width: 900px) {
+  .brand-mark {
+    display: inline-block;
+  }
+}
+
 .brand .tagline {
   color: var(--t3);
   font-size: var(--ts-sub);
