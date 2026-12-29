@@ -86,7 +86,6 @@
     <string name="live_overline">Flux mondial</string>
     <string name="live_title">En direct</string>
     <string name="live_meta">%1$d à l’écran · %2$d sur %3$d sources en ligne</string>
-    <string name="live_near_overline">Près de vos lieux</string>
     <string name="live_near_none_places">Ajoutez un lieu pour recevoir les alertes proches.</string>
     <string name="live_empty_title">Aucun événement pour l’instant</string>
     <string name="live_empty_body">Le flux se remplit à mesure que les sources publient.</string>
@@ -156,13 +155,11 @@
     <string name="map_unavailable">Carte indisponible sur cet appareil</string>
     <string name="map_unavailable_body">Le flux continue de tourner dans l’onglet En direct.</string>
 
-    <string name="places_overline">Vos zones surveillées</string>
     <string name="places_title">Lieux</string>
     <string name="places_sentence">Vous recevez les alertes des événements dans ces zones.</string>
     <string name="places_add">Ajouter un lieu</string>
     <string name="places_empty_title">Aucun lieu pour l’instant</string>
     <string name="places_empty_body">Ajoutez-en un pour recevoir les alertes proches.</string>
-    <string name="places_nearest">À proximité en ce moment</string>
     <string name="places_quiet">Rien à moins de %1$d&#160;km ces dernières 24&#160;h.</string>
     <string name="places_privacy">Aucun compte. Vos lieux sont gardés sur ce téléphone et envoyés au serveur SOSForge seulement comme zones, pour filtrer les alertes.</string>
     <string name="place_here">Ma position</string>
@@ -181,7 +178,6 @@
     <string name="search_unreachable">Recherche injoignable. Vérifiez le réseau et réessayez.</string>
     <string name="search_failed">Échec de la recherche. Essayez un autre nom.</string>
 
-    <string name="sources_overline">Flux publics</string>
     <string name="sources_title">Sources</string>
     <string name="sources_sentence">%1$d sur %2$d sources en ligne en ce moment.</string>
     <string name="sources_none">Aucun état de source reçu pour l’instant.</string>
@@ -197,7 +193,6 @@
     <string name="source_errors">Erreurs</string>
     <string name="source_last_error">Dernière erreur</string>
 
-    <string name="set_overline">Ce téléphone</string>
     <string name="set_title">Paramètres</string>
     <string name="set_alerts">Alertes</string>
     <string name="set_alerts_summary">%1$s et plus · %2$d types sur %3$d</string>
@@ -340,6 +335,11 @@
         <item quantity="many">%1$d&#160;lieux</item>
         <item quantity="other">%1$d&#160;lieux</item>
     </plurals>
+    <plurals name="live_near_count_saved">
+        <item quantity="one">%1$d&#160;alerte près de vos lieux, copie enregistrée</item>
+        <item quantity="many">%1$d&#160;alertes près de vos lieux, copie enregistrée</item>
+        <item quantity="other">%1$d&#160;alertes près de vos lieux, copie enregistrée</item>
+    </plurals>
     <plurals name="live_near_count">
         <item quantity="one">%1$d&#160;alerte près de vos lieux en ce moment</item>
         <item quantity="many">%1$d&#160;alertes près de vos lieux en ce moment</item>
@@ -377,7 +377,6 @@
         <item quantity="many">%1$d alertes fortes sans position en ce moment</item>
         <item quantity="other">%1$d alertes fortes sans position en ce moment</item>
     </plurals>
-    <string name="live_loading_rest">Chargement du flux en cours…</string>
     <string name="detail_country_wide">Alerte nationale pour %1$s</string>
     <string name="live_overline_near">Près de vous</string>
     <string name="live_view_near">Près de moi</string>
@@ -385,7 +384,6 @@
     <string name="live_elsewhere_overline">Ailleurs dans le monde</string>
     <string name="live_elsewhere_reading">Lecture du reste du monde…</string>
     <string name="live_elsewhere_none">Aucun événement fort ailleurs en ce moment.</string>
-    <string name="live_elsewhere_show">Voir le monde</string>
     <string name="live_empty_near">Rien près de vous en ce moment</string>
     <string name="live_empty_near_body">Dans votre rayon, sur cette période. Le monde est à un geste.</string>
     <string name="update_title">Mise à jour disponible</string>
@@ -546,7 +544,6 @@
     <string name="as_of_through">jusqu’à</string>
     <string name="as_of_published">publié</string>
     <string name="as_of_live">en direct</string>
-    <string name="place_report_overline">Ce lieu, en détail</string>
     <string name="place_report_open">Lire le point complet</string>
     <string name="place_report_unreachable">Point complet injoignable, nouvel essai plus tard.</string>
     <string name="place_report_failed">Le serveur a refusé le point complet.</string>
@@ -557,4 +554,27 @@
     <string name="place_block_na">Sans objet ici</string>
     <string name="place_block_missing">Manquant</string>
     <string name="place_block_empty">Rien à afficher.</string>
+    <string name="tab_menu">Menu</string>
+    <string name="menu_sources_note">Chaque flux public, et son état</string>
+    <string name="menu_settings_note">Alertes, veille, carte hors ligne, affichage</string>
+    <string name="menu_setup_note">Lieux, types, notifications</string>
+    <string name="live_title_unread">Vérification impossible</string>
+    <string name="live_title_checking">Vérification…</string>
+    <string name="live_unread_title">Ceci n’est pas un « tout va bien »</string>
+    <string name="live_unread_body">Le flux n’a pas pu être lu. Des événements sont peut-être en cours.</string>
+    <string name="live_elsewhere_unread">Le reste du monde n’a pas pu être lu.</string>
+    <string name="state_unread">Non vérifié</string>
+    <string name="state_quiet">Calme</string>
+    <string name="place_within">Dans un rayon de %1$s</string>
+    <string name="place_remove_ask">Retirer %1$s ?</string>
+    <string name="place_remove_body">Les alertes pour ce lieu s’arrêtent aussitôt.</string>
+    <string name="place_remove_do">Retirer</string>
+    <string name="done">Terminé</string>
+    <string name="detail_unread_title">Cet événement n’est pas chargé</string>
+    <string name="detail_unread_body">Le flux n’a pas pu être lu. L’événement est peut-être toujours en cours.</string>
+    <plurals name="place_nearby">
+        <item quantity="one">%1$d à proximité</item>
+        <item quantity="many">%1$d à proximité</item>
+        <item quantity="other">%1$d à proximité</item>
+    </plurals>
 </resources>

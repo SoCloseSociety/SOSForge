@@ -84,7 +84,6 @@
     <string name="live_overline">全世界の配信</string>
     <string name="live_title">ライブ</string>
     <string name="live_meta">%1$d 件表示 · 情報源 %2$d/%3$d 稼働中</string>
-    <string name="live_near_overline">登録した場所の近く</string>
     <string name="live_near_none_places">場所を追加すると、近くの警報を受け取れます。</string>
     <string name="live_empty_title">まだ事象はありません</string>
     <string name="live_empty_body">情報源からの報告に応じて表示されます。</string>
@@ -154,13 +153,11 @@
     <string name="map_unavailable">この端末では地図を利用できません</string>
     <string name="map_unavailable_body">ライブ配信は「ライブ」タブで継続しています。</string>
 
-    <string name="places_overline">監視エリア</string>
     <string name="places_title">場所</string>
     <string name="places_sentence">これらのエリア内の事象を警報でお知らせします。</string>
     <string name="places_add">場所を追加</string>
     <string name="places_empty_title">まだ場所がありません</string>
     <string name="places_empty_body">場所を追加すると、近くの警報を受け取れます。</string>
-    <string name="places_nearest">近くで発生中</string>
     <string name="places_quiet">過去 24 時間、%1$d km 以内に事象はありません。</string>
     <string name="places_privacy">アカウント不要。場所はこの端末に保存され、警報を絞り込むための範囲としてのみSOSForgeのサーバーに送られます。</string>
     <string name="place_here">現在地</string>
@@ -179,7 +176,6 @@
     <string name="search_unreachable">検索に接続できません。ネットワークを確認して再試行してください。</string>
     <string name="search_failed">検索に失敗しました。別の名前で試してください。</string>
 
-    <string name="sources_overline">公開情報源</string>
     <string name="sources_title">情報源</string>
     <string name="sources_sentence">現在、情報源 %2$d 件中 %1$d 件が稼働中です。</string>
     <string name="sources_none">情報源の状態をまだ受信していません。</string>
@@ -195,7 +191,6 @@
     <string name="source_errors">エラー</string>
     <string name="source_last_error">直近のエラー</string>
 
-    <string name="set_overline">この端末</string>
     <string name="set_title">設定</string>
     <string name="set_alerts">警報</string>
     <string name="set_alerts_summary">%1$s以上 · %3$d 種類中 %2$d 種類</string>
@@ -334,6 +329,9 @@
     <plurals name="watch_places">
         <item quantity="other">%1$d か所</item>
     </plurals>
+    <plurals name="live_near_count_saved">
+        <item quantity="other">登録した場所の近くに警報 %1$d 件（保存済みの情報）</item>
+    </plurals>
     <plurals name="live_near_count">
         <item quantity="other">現在、登録した場所の近くに警報 %1$d 件</item>
     </plurals>
@@ -361,7 +359,6 @@
     <plurals name="place_country_count">
         <item quantity="other">位置情報のない強い警報：現在 %1$d 件</item>
     </plurals>
-    <string name="live_loading_rest">フィードを読み込み中…</string>
     <string name="detail_country_wide">%1$s 全域の警報</string>
     <string name="live_overline_near">あなたの周辺</string>
     <string name="live_view_near">周辺</string>
@@ -369,7 +366,6 @@
     <string name="live_elsewhere_overline">世界のほかの地域</string>
     <string name="live_elsewhere_reading">世界のほかの地域を確認中…</string>
     <string name="live_elsewhere_none">現在、ほかの地域に強い事象はありません。</string>
-    <string name="live_elsewhere_show">世界を表示</string>
     <string name="live_empty_near">現在、周辺には何もありません</string>
     <string name="live_empty_near_body">設定した範囲と期間内では何もありません。世界はワンタップで表示できます。</string>
     <string name="update_title">アップデートがあります</string>
@@ -528,7 +524,6 @@
     <string name="as_of_through">まで</string>
     <string name="as_of_published">公開時刻</string>
     <string name="as_of_live">ライブ</string>
-    <string name="place_report_overline">この場所の詳細</string>
     <string name="place_report_open">ブリーフィングを読む</string>
     <string name="place_report_unreachable">ブリーフィングに接続できません。後で再試行します。</string>
     <string name="place_report_failed">サーバーがブリーフィングを拒否しました。</string>
@@ -539,4 +534,25 @@
     <string name="place_block_na">この地点では対象外</string>
     <string name="place_block_missing">未取得</string>
     <string name="place_block_empty">表示する内容はありません。</string>
+    <string name="tab_menu">メニュー</string>
+    <string name="menu_sources_note">公開フィードの一覧と状態</string>
+    <string name="menu_settings_note">警報、監視、オフライン地図、表示</string>
+    <string name="menu_setup_note">場所、種類、通知</string>
+    <string name="live_title_unread">現在確認できません</string>
+    <string name="live_title_checking">確認中…</string>
+    <string name="live_unread_title">安全を意味する表示ではありません</string>
+    <string name="live_unread_body">フィードを読み込めませんでした。事象が発生している可能性があります。</string>
+    <string name="live_elsewhere_unread">その他の地域を読み込めませんでした。</string>
+    <string name="state_unread">未確認</string>
+    <string name="state_quiet">異常なし</string>
+    <string name="place_within">半径 %1$s 以内</string>
+    <string name="place_remove_ask">%1$s を削除しますか？</string>
+    <string name="place_remove_body">この場所の警報はすぐに停止します。</string>
+    <string name="place_remove_do">削除</string>
+    <string name="done">完了</string>
+    <string name="detail_unread_title">この事象は読み込まれていません</string>
+    <string name="detail_unread_body">フィードを読み込めませんでした。事象は継続中の可能性があります。</string>
+    <plurals name="place_nearby">
+        <item quantity="other">付近 %1$d 件</item>
+    </plurals>
 </resources>

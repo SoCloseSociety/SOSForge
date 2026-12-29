@@ -85,7 +85,6 @@
     <string name="live_overline">Seluruh dunia</string>
     <string name="live_title">Langsung</string>
     <string name="live_meta">%1$d ditampilkan · %2$d dari %3$d sumber aktif</string>
-    <string name="live_near_overline">Dekat tempat Anda</string>
     <string name="live_near_none_places">Tambah tempat untuk menerima peringatan di dekat Anda.</string>
     <string name="live_empty_title">Belum ada kejadian</string>
     <string name="live_empty_body">Daftar akan terisi saat sumber melapor.</string>
@@ -155,13 +154,11 @@
     <string name="map_unavailable">Peta tidak tersedia di perangkat ini</string>
     <string name="map_unavailable_body">Aliran langsung tetap berjalan di tab Langsung.</string>
 
-    <string name="places_overline">Zona pantauan Anda</string>
     <string name="places_title">Tempat</string>
     <string name="places_sentence">Anda menerima peringatan untuk kejadian di dalam zona ini.</string>
     <string name="places_add">Tambah tempat</string>
     <string name="places_empty_title">Belum ada tempat</string>
     <string name="places_empty_body">Tambah satu untuk menerima peringatan di dekat Anda.</string>
-    <string name="places_nearest">Terjadi di sekitar Anda</string>
     <string name="places_quiet">Tidak ada apa pun dalam %1$d km selama 24 jam terakhir.</string>
     <string name="places_privacy">Tanpa akun. Tempat Anda disimpan di ponsel ini dan dikirim ke server SOSForge hanya sebagai zona, untuk menyaring peringatan.</string>
     <string name="place_here">Lokasi saya</string>
@@ -180,7 +177,6 @@
     <string name="search_unreachable">Pencarian tidak terjangkau. Periksa jaringan, lalu coba lagi.</string>
     <string name="search_failed">Pencarian gagal. Coba nama lain.</string>
 
-    <string name="sources_overline">Sumber publik</string>
     <string name="sources_title">Sumber</string>
     <string name="sources_sentence">%1$d dari %2$d sumber aktif saat ini.</string>
     <string name="sources_none">Belum ada status sumber yang diterima.</string>
@@ -196,7 +192,6 @@
     <string name="source_errors">Kesalahan</string>
     <string name="source_last_error">Kesalahan terakhir</string>
 
-    <string name="set_overline">Ponsel ini</string>
     <string name="set_title">Pengaturan</string>
     <string name="set_alerts">Peringatan</string>
     <string name="set_alerts_summary">%1$s ke atas · %2$d dari %3$d jenis</string>
@@ -335,6 +330,9 @@
     <plurals name="watch_places">
         <item quantity="other">%1$d tempat</item>
     </plurals>
+    <plurals name="live_near_count_saved">
+        <item quantity="other">%1$d peringatan di dekat tempat Anda, salinan tersimpan</item>
+    </plurals>
     <plurals name="live_near_count">
         <item quantity="other">%1$d peringatan di dekat tempat Anda sekarang</item>
     </plurals>
@@ -362,7 +360,6 @@
     <plurals name="place_country_count">
         <item quantity="other">%1$d peringatan kuat tanpa posisi saat ini</item>
     </plurals>
-    <string name="live_loading_rest">Masih memuat umpan…</string>
     <string name="detail_country_wide">Peringatan nasional untuk %1$s</string>
     <string name="live_overline_near">Di dekat Anda</string>
     <string name="live_view_near">Di dekat saya</string>
@@ -370,7 +367,6 @@
     <string name="live_elsewhere_overline">Di tempat lain di dunia</string>
     <string name="live_elsewhere_reading">Memeriksa bagian dunia lainnya…</string>
     <string name="live_elsewhere_none">Tidak ada peristiwa kuat di tempat lain saat ini.</string>
-    <string name="live_elsewhere_show">Lihat dunia</string>
     <string name="live_empty_near">Tidak ada apa pun di dekat Anda saat ini</string>
     <string name="live_empty_near_body">Dalam radius dan rentang waktu ini. Dunia hanya satu ketukan.</string>
     <string name="update_title">Pembaruan tersedia</string>
@@ -529,7 +525,6 @@
     <string name="as_of_through">sampai</string>
     <string name="as_of_published">dipublikasikan</string>
     <string name="as_of_live">langsung</string>
-    <string name="place_report_overline">Tempat ini, rinci</string>
     <string name="place_report_open">Baca ringkasan</string>
     <string name="place_report_unreachable">Ringkasan tidak terjangkau, akan dicoba lagi.</string>
     <string name="place_report_failed">Server menolak ringkasan.</string>
@@ -540,4 +535,25 @@
     <string name="place_block_na">Tak berlaku di sini</string>
     <string name="place_block_missing">Tidak ada</string>
     <string name="place_block_empty">Tidak ada yang ditampilkan.</string>
+    <string name="tab_menu">Menu</string>
+    <string name="menu_sources_note">Setiap umpan publik dan statusnya</string>
+    <string name="menu_settings_note">Peringatan, pemantauan, peta luring, tampilan</string>
+    <string name="menu_setup_note">Tempat, jenis, notifikasi</string>
+    <string name="live_title_unread">Belum bisa diperiksa</string>
+    <string name="live_title_checking">Memeriksa…</string>
+    <string name="live_unread_title">Ini bukan berarti aman</string>
+    <string name="live_unread_body">Umpan tidak terbaca. Mungkin ada kejadian yang sedang berlangsung.</string>
+    <string name="live_elsewhere_unread">Bagian dunia lainnya tidak terbaca.</string>
+    <string name="state_unread">Belum diperiksa</string>
+    <string name="state_quiet">Tenang</string>
+    <string name="place_within">Dalam radius %1$s</string>
+    <string name="place_remove_ask">Hapus %1$s?</string>
+    <string name="place_remove_body">Peringatan untuk tempat ini langsung berhenti.</string>
+    <string name="place_remove_do">Hapus</string>
+    <string name="done">Selesai</string>
+    <string name="detail_unread_title">Kejadian ini belum dimuat</string>
+    <string name="detail_unread_body">Umpan tidak terbaca. Kejadian mungkin masih berlangsung.</string>
+    <plurals name="place_nearby">
+        <item quantity="other">%1$d di dekat sini</item>
+    </plurals>
 </resources>

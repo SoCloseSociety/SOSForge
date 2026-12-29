@@ -15,8 +15,9 @@ import co.soclose.sosforge.ui.theme.phoneIsNight
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * No configChanges on purpose: fold / unfold recreates the activity, and every piece of screen state
- * that must survive it (the open event, the tab, the funnel step) is saveable state.
+ * Fold / unfold does NOT recreate the activity (configChanges): the page, the typed text and an open
+ * sheet stay as they are, and Compose lays the same tree out again. A language change still recreates it,
+ * and a killed process still comes back: what must survive those is saveable state.
  * AppCompatActivity for the per-app language before Android 13 (AppCompatDelegate).
  */
 class MainActivity : AppCompatActivity() {
@@ -51,7 +52,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        // a fold / unfold recreates the activity: the socket stays open across it (no reconnect churn)
+        // a recreation (a language change) keeps the socket open: no reconnect churn
         if (!isChangingConfigurations) app.onForeground(false)
     }
 

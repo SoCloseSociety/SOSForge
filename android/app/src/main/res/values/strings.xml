@@ -86,7 +86,6 @@
     <string name="live_overline">World feed</string>
     <string name="live_title">Live</string>
     <string name="live_meta">%1$d shown · %2$d of %3$d sources up</string>
-    <string name="live_near_overline">Near your places</string>
     <string name="live_near_none_places">Add a place to get alerts near you.</string>
     <string name="live_empty_title">No events yet</string>
     <string name="live_empty_body">The feed fills as sources report.</string>
@@ -156,13 +155,11 @@
     <string name="map_unavailable">Map unavailable on this device</string>
     <string name="map_unavailable_body">The live feed keeps running in the Live tab.</string>
 
-    <string name="places_overline">Your watch zones</string>
     <string name="places_title">Places</string>
     <string name="places_sentence">Alerts reach you for events inside these zones.</string>
     <string name="places_add">Add a place</string>
     <string name="places_empty_title">No place yet</string>
     <string name="places_empty_body">Add one to get alerts near you.</string>
-    <string name="places_nearest">Happening nearby</string>
     <string name="places_quiet">Nothing within %1$d km in the last 24 h.</string>
     <string name="places_privacy">No account. Your places are kept on this phone and sent to the SOSForge server only as zones, to filter the alerts.</string>
     <string name="place_here">My location</string>
@@ -181,7 +178,6 @@
     <string name="search_unreachable">Search unreachable. Check the network and retry.</string>
     <string name="search_failed">Search failed. Try another name.</string>
 
-    <string name="sources_overline">Public feeds</string>
     <string name="sources_title">Sources</string>
     <string name="sources_sentence">%1$d of %2$d sources up right now.</string>
     <string name="sources_none">No source state received yet.</string>
@@ -197,7 +193,6 @@
     <string name="source_errors">Errors</string>
     <string name="source_last_error">Last error</string>
 
-    <string name="set_overline">This phone</string>
     <string name="set_title">Settings</string>
     <string name="set_alerts">Alerts</string>
     <string name="set_alerts_summary">%1$s and above · %2$d of %3$d kinds</string>
@@ -338,6 +333,10 @@
         <item quantity="one">%1$d place</item>
         <item quantity="other">%1$d places</item>
     </plurals>
+    <plurals name="live_near_count_saved">
+        <item quantity="one">%1$d&#160;alert near your places, saved copy</item>
+        <item quantity="other">%1$d&#160;alerts near your places, saved copy</item>
+    </plurals>
     <plurals name="live_near_count">
         <item quantity="one">%1$d alert near your places now</item>
         <item quantity="other">%1$d alerts near your places now</item>
@@ -370,7 +369,6 @@
         <item quantity="one">%1$d severe warning without a position now</item>
         <item quantity="other">%1$d severe warnings without a position now</item>
     </plurals>
-    <string name="live_loading_rest">Still loading the feed…</string>
     <string name="detail_country_wide">Country-wide warning for %1$s</string>
     <string name="live_overline_near">Near you</string>
     <string name="live_view_near">Near me</string>
@@ -378,7 +376,6 @@
     <string name="live_elsewhere_overline">Elsewhere in the world</string>
     <string name="live_elsewhere_reading">Checking the rest of the world…</string>
     <string name="live_elsewhere_none">No severe event elsewhere right now.</string>
-    <string name="live_elsewhere_show">Show the world</string>
     <string name="live_empty_near">Nothing near you right now</string>
     <string name="live_empty_near_body">Within your radius, in this window. The world is one tap away.</string>
     <string name="update_title">Update available</string>
@@ -538,7 +535,6 @@
     <string name="as_of_through">through</string>
     <string name="as_of_published">published</string>
     <string name="as_of_live">live</string>
-    <string name="place_report_overline">This place, in detail</string>
     <string name="place_report_open">Read the briefing</string>
     <string name="place_report_unreachable">Briefing unreachable, retrying later.</string>
     <string name="place_report_failed">The server refused the briefing.</string>
@@ -549,4 +545,26 @@
     <string name="place_block_na">Not here</string>
     <string name="place_block_missing">Missing</string>
     <string name="place_block_empty">Nothing to show.</string>
+    <string name="tab_menu">Menu</string>
+    <string name="menu_sources_note">Every public feed, and its state</string>
+    <string name="menu_settings_note">Alerts, watch, offline map, display</string>
+    <string name="menu_setup_note">Places, kinds, notifications</string>
+    <string name="live_title_unread">Can\'t check right now</string>
+    <string name="live_title_checking">Checking…</string>
+    <string name="live_unread_title">This is not an all clear</string>
+    <string name="live_unread_body">The feed could not be read. Events may be happening.</string>
+    <string name="live_elsewhere_unread">The rest of the world could not be read.</string>
+    <string name="state_unread">Not checked</string>
+    <string name="state_quiet">Quiet</string>
+    <string name="place_within">Within %1$s</string>
+    <string name="place_remove_ask">Remove %1$s?</string>
+    <string name="place_remove_body">Alerts for this place stop at once.</string>
+    <string name="place_remove_do">Remove</string>
+    <string name="done">Done</string>
+    <string name="detail_unread_title">This event is not loaded</string>
+    <string name="detail_unread_body">The feed could not be read. The event may still be running.</string>
+    <plurals name="place_nearby">
+        <item quantity="one">%1$d nearby</item>
+        <item quantity="other">%1$d nearby</item>
+    </plurals>
 </resources>

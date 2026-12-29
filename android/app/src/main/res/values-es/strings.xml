@@ -85,7 +85,6 @@
     <string name="live_overline">Flujo mundial</string>
     <string name="live_title">En directo</string>
     <string name="live_meta">%1$d en pantalla · %2$d de %3$d fuentes en línea</string>
-    <string name="live_near_overline">Cerca de sus lugares</string>
     <string name="live_near_none_places">Añada un lugar para recibir alertas cercanas.</string>
     <string name="live_empty_title">Aún no hay eventos</string>
     <string name="live_empty_body">El flujo se llena a medida que informan las fuentes.</string>
@@ -155,13 +154,11 @@
     <string name="map_unavailable">Mapa no disponible en este dispositivo</string>
     <string name="map_unavailable_body">El flujo sigue funcionando en la pestaña En directo.</string>
 
-    <string name="places_overline">Sus zonas vigiladas</string>
     <string name="places_title">Lugares</string>
     <string name="places_sentence">Recibe alertas de los eventos dentro de estas zonas.</string>
     <string name="places_add">Añadir un lugar</string>
     <string name="places_empty_title">Aún no hay lugares</string>
     <string name="places_empty_body">Añada uno para recibir alertas cercanas.</string>
-    <string name="places_nearest">Cerca ahora mismo</string>
     <string name="places_quiet">Nada a menos de %1$d&#160;km en las últimas 24&#160;h.</string>
     <string name="places_privacy">Sin cuenta. Sus lugares se guardan en este teléfono y se envían al servidor de SOSForge solo como zonas, para filtrar las alertas.</string>
     <string name="place_here">Mi ubicación</string>
@@ -180,7 +177,6 @@
     <string name="search_unreachable">Búsqueda inaccesible. Revise la red y reintente.</string>
     <string name="search_failed">La búsqueda falló. Pruebe otro nombre.</string>
 
-    <string name="sources_overline">Flujos públicos</string>
     <string name="sources_title">Fuentes</string>
     <string name="sources_sentence">%1$d de %2$d fuentes en línea ahora mismo.</string>
     <string name="sources_none">Aún no se recibió el estado de las fuentes.</string>
@@ -196,7 +192,6 @@
     <string name="source_errors">Errores</string>
     <string name="source_last_error">Último error</string>
 
-    <string name="set_overline">Este teléfono</string>
     <string name="set_title">Ajustes</string>
     <string name="set_alerts">Alertas</string>
     <string name="set_alerts_summary">%1$s o superior · %2$d de %3$d tipos</string>
@@ -339,6 +334,11 @@
         <item quantity="many">%1$d&#160;lugares</item>
         <item quantity="other">%1$d&#160;lugares</item>
     </plurals>
+    <plurals name="live_near_count_saved">
+        <item quantity="one">%1$d&#160;alerta cerca de sus lugares, copia guardada</item>
+        <item quantity="many">%1$d&#160;alertas cerca de sus lugares, copia guardada</item>
+        <item quantity="other">%1$d&#160;alertas cerca de sus lugares, copia guardada</item>
+    </plurals>
     <plurals name="live_near_count">
         <item quantity="one">%1$d&#160;alerta cerca de sus lugares ahora</item>
         <item quantity="many">%1$d&#160;alertas cerca de sus lugares ahora</item>
@@ -376,7 +376,6 @@
         <item quantity="many">%1$d alertas fuertes sin posición ahora</item>
         <item quantity="other">%1$d alertas fuertes sin posición ahora</item>
     </plurals>
-    <string name="live_loading_rest">Cargando el resto del flujo…</string>
     <string name="detail_country_wide">Alerta nacional para %1$s</string>
     <string name="live_overline_near">Cerca de usted</string>
     <string name="live_view_near">Cerca de mí</string>
@@ -384,7 +383,6 @@
     <string name="live_elsewhere_overline">En el resto del mundo</string>
     <string name="live_elsewhere_reading">Consultando el resto del mundo…</string>
     <string name="live_elsewhere_none">Ningún evento fuerte en otro lugar ahora.</string>
-    <string name="live_elsewhere_show">Ver el mundo</string>
     <string name="live_empty_near">Nada cerca de usted ahora</string>
     <string name="live_empty_near_body">En su radio, en este periodo. El mundo está a un toque.</string>
     <string name="update_title">Actualización disponible</string>
@@ -545,7 +543,6 @@
     <string name="as_of_through">hasta</string>
     <string name="as_of_published">publicado</string>
     <string name="as_of_live">en directo</string>
-    <string name="place_report_overline">Este lugar, en detalle</string>
     <string name="place_report_open">Leer el informe</string>
     <string name="place_report_unreachable">Informe inaccesible, se reintentará.</string>
     <string name="place_report_failed">El servidor rechazó el informe.</string>
@@ -556,4 +553,27 @@
     <string name="place_block_na">No aplica aquí</string>
     <string name="place_block_missing">Falta</string>
     <string name="place_block_empty">Nada que mostrar.</string>
+    <string name="tab_menu">Menú</string>
+    <string name="menu_sources_note">Cada fuente pública y su estado</string>
+    <string name="menu_settings_note">Alertas, vigilancia, mapa sin conexión, pantalla</string>
+    <string name="menu_setup_note">Lugares, tipos, notificaciones</string>
+    <string name="live_title_unread">No se puede comprobar</string>
+    <string name="live_title_checking">Comprobando…</string>
+    <string name="live_unread_title">Esto no significa que todo esté bien</string>
+    <string name="live_unread_body">No se pudo leer el flujo. Puede haber eventos en curso.</string>
+    <string name="live_elsewhere_unread">No se pudo leer el resto del mundo.</string>
+    <string name="state_unread">Sin comprobar</string>
+    <string name="state_quiet">Tranquilo</string>
+    <string name="place_within">En un radio de %1$s</string>
+    <string name="place_remove_ask">¿Quitar %1$s?</string>
+    <string name="place_remove_body">Las alertas de este lugar se detienen de inmediato.</string>
+    <string name="place_remove_do">Quitar</string>
+    <string name="done">Listo</string>
+    <string name="detail_unread_title">Este evento no está cargado</string>
+    <string name="detail_unread_body">No se pudo leer el flujo. El evento puede seguir en curso.</string>
+    <plurals name="place_nearby">
+        <item quantity="one">%1$d cerca</item>
+        <item quantity="many">%1$d cerca</item>
+        <item quantity="other">%1$d cerca</item>
+    </plurals>
 </resources>

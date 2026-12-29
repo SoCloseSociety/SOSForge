@@ -39,10 +39,11 @@
         android:resizeableActivity="true"
         android:theme="@style/Theme.Sos">
 
-        <!-- No configChanges on purpose: fold / unfold recreates the activity, and every piece of
-             screen state that must survive it (open event, tab, funnel step) is saveable state. -->
+        <!-- configChanges: a fold / unfold re-lays the same tree out instead of recreating the activity,
+             so the open page, the typed text and an open sheet all stay. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
