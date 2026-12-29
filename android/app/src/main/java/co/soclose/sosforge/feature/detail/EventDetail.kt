@@ -4,24 +4,20 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -46,14 +41,21 @@ import co.soclose.sosforge.core.Words
 import co.soclose.sosforge.core.feed.isCurrentAlert
 import co.soclose.sosforge.core.feed.isEnded
 import co.soclose.sosforge.core.geo.Geo
+import co.soclose.sosforge.core.live.Link
 import co.soclose.sosforge.core.net.GuidanceLine
 import co.soclose.sosforge.core.net.Kind
 import co.soclose.sosforge.core.net.SosEvent
+import co.soclose.sosforge.feature.common.FeedStatusRules
+import co.soclose.sosforge.feature.common.Known
+import co.soclose.sosforge.feature.common.rememberLink
+import co.soclose.sosforge.ui.kit.BackRow
 import co.soclose.sosforge.ui.kit.Card
 import co.soclose.sosforge.ui.kit.KeyValue
 import co.soclose.sosforge.ui.kit.LinkText
+import co.soclose.sosforge.ui.kit.LoadingState
 import co.soclose.sosforge.ui.kit.MetaRow
 import co.soclose.sosforge.ui.kit.PrimaryButton
+import co.soclose.sosforge.ui.kit.ScreensMode
 import co.soclose.sosforge.ui.kit.SecondaryButton
 import co.soclose.sosforge.ui.kit.Section
 import co.soclose.sosforge.ui.kit.SeverityBadge
@@ -92,21 +94,28 @@ fun EventDetail(id: String, onBack: () -> Unit, onMap: () -> Unit, showBack: Boo
     val places by app.prefs.places.collectAsStateWithLifecycle()
     val guidance by app.guidance.collectAsStateWithLifecycle()
     val version by app.version.collectAsStateWithLifecycle()
-    val now = feed.serverNow(rememberNow(1_000L))
+    val deviceNow = rememberNow(1_000L)
+    val now = feed.serverNow(deviceNow)
+    val link = rememberLink()
     val world by app.world.collectAsStateWithLifecycle()
     // an event opened from the world list (a zoned server) is not in the zoned feed
     val e = feed.byId(id) ?: world?.events?.firstOrNull { it.id == id }
+    // no zone to listen to: the only place this event can come from is the world list, read once here
+    val zonedWorld = version?.wsScope == true && link == Link.NOT_WANTED
+    LaunchedEffect(id, zonedWorld) { if (e == null && zonedWorld && !ScreensMode.on) app.refreshWorld() }
     LaunchedEffect(version) { if (guidance == null && version != null) app.refreshGuidance() }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.s)) {
         if (showBack) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = Sos.colors.t1) }
-                Text(stringResource(R.string.back), style = Sos.type.label, color = Sos.colors.t2)
-            }
+            BackRow(onBack)
         }
         if (e == null) {
-            StateBlock(stringResource(R.string.detail_gone_title), body = stringResource(R.string.detail_gone_body), icon = Icons.Outlined.WarningAmber)
+            // "withdrawn" is a claim about the source: only a feed that was really read may make it
+            when (if (zonedWorld) FeedStatusRules.known(world?.at, world?.error != null, deviceNow) else FeedStatusRules.known(link, feed)) {
+                Known.YES -> StateBlock(stringResource(R.string.detail_gone_title), body = stringResource(R.string.detail_gone_body), icon = Icons.Outlined.WarningAmber)
+                Known.NO -> StateBlock(stringResource(R.string.detail_unread_title), body = stringResource(R.string.detail_unread_body), icon = Icons.Outlined.CloudOff, tone = Tone.WATCH)
+                Known.LOADING -> LoadingState()
+            }
             return@Column
         }
         Header(e, now)

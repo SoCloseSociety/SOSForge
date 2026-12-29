@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -175,13 +176,13 @@ fun MapScreen(focusId: String?, onOpen: (String) -> Unit) {
                 onPick = { picked = it }, onFail = { failed = it },
             )
         }
-        Row(Modifier.align(Alignment.TopStart).padding(Space.m), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+        FlowRow(Modifier.align(Alignment.TopStart).padding(Space.m), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             LinkPill(link)
             // the world half of this map is a REST read: it never wears the LIVE pill, it says its age
             if (zonedServer) {
                 val at = world?.at?.takeIf { it > 0 }
                 StatusPill(
-                    if (at != null) stringResource(R.string.map_world_age, Fmt.age(ctx, (deviceNow - at).coerceAtLeast(0) / 1000)) else stringResource(R.string.live_world_reading),
+                    if (at != null) stringResource(R.string.map_world_age, Fmt.age(ctx, (deviceNow - at).coerceAtLeast(0) / 1000)) else stringResource(R.string.live_title_checking),
                     if (world?.error != null) Tone.WATCH else Tone.NEUTRAL,
                 )
             }
@@ -337,7 +338,7 @@ private fun addLayers(s: Style) {
             PropertyFactory.circleColor(Expression.get("color")),
             PropertyFactory.circleRadius(Expression.get("r")),
             PropertyFactory.circleOpacity(0.85f),
-            PropertyFactory.circleStrokeColor("#06080a"),
+            PropertyFactory.circleStrokeColor("#05070a"),
             PropertyFactory.circleStrokeWidth(1f),
             // the most severe draw on top
             PropertyFactory.circleSortKey(Expression.get("rank")),

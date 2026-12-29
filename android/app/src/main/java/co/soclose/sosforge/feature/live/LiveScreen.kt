@@ -1,19 +1,24 @@
 package co.soclose.sosforge.feature.live
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.FilterAltOff
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.Text
@@ -23,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -46,17 +52,20 @@ import co.soclose.sosforge.core.update.UpdateRules
 import co.soclose.sosforge.core.update.UpdateState
 import co.soclose.sosforge.feature.common.DataNote
 import co.soclose.sosforge.feature.common.EventRow
-import co.soclose.sosforge.feature.common.FeedBanner
 import co.soclose.sosforge.feature.common.FeedStatusRules
+import co.soclose.sosforge.feature.common.Known
 import co.soclose.sosforge.feature.common.LiveFilter
 import co.soclose.sosforge.feature.common.NearMe
 import co.soclose.sosforge.feature.common.rememberLink
 import co.soclose.sosforge.feature.detail.EventDetail
 import co.soclose.sosforge.feature.detail.openUrl
+import co.soclose.sosforge.socle.Choix
+import co.soclose.sosforge.socle.Filtres
+import co.soclose.sosforge.socle.FiltresMulti
+import co.soclose.sosforge.socle.Segments
+import co.soclose.sosforge.socle.delaiReprise
 import co.soclose.sosforge.ui.kit.Banner
 import co.soclose.sosforge.ui.kit.Card
-import co.soclose.sosforge.ui.kit.Chip
-import co.soclose.sosforge.ui.kit.ChipRow
 import co.soclose.sosforge.ui.kit.LinkPill
 import co.soclose.sosforge.ui.kit.LoadingState
 import co.soclose.sosforge.ui.kit.MetaRow
@@ -73,6 +82,7 @@ import co.soclose.sosforge.ui.kit.windowDp
 import co.soclose.sosforge.ui.theme.Sos
 import co.soclose.sosforge.ui.theme.Space
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Live. Near me by default (the person's position and places), the world's latest otherwise or on
@@ -110,12 +120,16 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
     val worldFromRest = zonedServer && !nearView
     val severeFromRest = zonedServer && nearView
     val owner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     LaunchedEffect(worldFromRest, severeFromRest) {
         if (ScreensMode.on || (!worldFromRest && !severeFromRest)) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var failures = 0
             while (true) {
                 app.refreshWorld(severeOnly = severeFromRest)
-                delay(60_000L)
+                val failed = (if (severeFromRest) app.severeWorld else app.world).value?.error != null
+                failures = if (failed) failures + 1 else 0
+                delay(if (failed) delaiReprise(failures) else 60_000L)
             }
         }
     }
@@ -132,13 +146,29 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
     val near = remember(feed.events, places, prefs, now / 30_000L) {
         feed.events.filter { !it.isEnded(now) && AlertRules.isNews(it, now) && AlertRules.match(it, places, prefs) != null }
     }
+    // may this page say "nothing"? Only once the thing it speaks of has really been read
+    val known = if (worldFromRest) FeedStatusRules.known(world?.at, world?.error != null, deviceNow) else FeedStatusRules.known(link, feed)
+    val elsewhereKnown = if (severeFromRest) FeedStatusRules.known(severeWorld?.at, severeWorld?.error != null, deviceNow) else FeedStatusRules.known(link, feed)
+    // a first read that cannot succeed (no link) is not "checking" forever
+    val elsewhereUnread = elsewhereKnown == Known.NO || (elsewhereKnown == Known.LOADING && FeedStatusRules.known(link, feed) == Known.NO)
+    // one scroll position, whether the list stands alone or beside the detail
+    val scroll = rememberLazyListState()
     var dismissed by remember { mutableIntStateOf(app.prefs.getLong(Prefs.K_UPDATE_DISMISSED).toInt()) }
 
     val list: @Composable (Modifier) -> Unit = { mod ->
-        LazyColumn(mod, contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyColumn(mod, state = scroll, contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item(key = "hero") {
                 PageHero(
-                    title = stringResource(R.string.live_title),
+                    // the title IS the answer; in the world view the list is the answer
+                    title = when {
+                        nearView && places.isNotEmpty() && near.isNotEmpty() ->
+                            // "now" only while the feed is live: a saved copy says it is one
+                            pluralStringResource(if (known == Known.YES) R.plurals.live_near_count else R.plurals.live_near_count_saved, near.size, near.size)
+                        known == Known.NO -> stringResource(R.string.live_title_unread)
+                        known == Known.LOADING -> stringResource(R.string.live_title_checking)
+                        nearView && places.isNotEmpty() -> stringResource(R.string.live_near_quiet).trimEnd('.')
+                        else -> stringResource(R.string.live_title)
+                    },
                     // the world from the REST list (zoned server) is a "World list"; on a legacy server it is the live socket's own
                     // full feed, a "World feed"
                     overline = stringResource(
@@ -149,10 +179,17 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
                         },
                     ),
                     // the world list on a zoned server is a REST read: it never wears the LIVE pill, it says its age
-                    trailing = { if (worldFromRest) StatusPill(stringResource(R.string.live_world_pill), Tone.NEUTRAL) else LinkPill(link) },
+                    // a lost link is said once, above the page: the pill here only ever adds "live" or "connecting"
+                    trailing = when {
+                        worldFromRest -> ({ StatusPill(stringResource(R.string.live_world_pill), Tone.NEUTRAL) })
+                        FeedStatusRules.note(link, feed) == DataNote.NONE || FeedStatusRules.note(link, feed) == DataNote.WAITING -> ({ LinkPill(link) })
+                        else -> null
+                    },
                     meta = {
-                        val n = feed.sources.count { it.connected }
-                        Text(stringResource(R.string.live_meta, visible.size, n, feed.sources.size), style = Sos.type.meta, color = Sos.colors.t3)
+                        // no source state read, or an old one: no figure, never "0 of 0"
+                        if (known == Known.YES && FeedStatusRules.known(link, feed) == Known.YES && feed.sources.isNotEmpty()) {
+                            Text(stringResource(R.string.live_meta, visible.size, feed.sources.count { it.connected }, feed.sources.size), style = Sos.type.meta, color = Sos.colors.t3)
+                        }
                     },
                 )
             }
@@ -174,8 +211,8 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
                     },
                 )
             }
-            item(key = "banner") {
-                if (worldFromRest) {
+            if (worldFromRest) item(key = "banner") {
+                run {
                     val at = world?.at?.takeIf { it > 0 }
                     val age = at?.let { Fmt.age(ctx, (deviceNow - it).coerceAtLeast(0) / 1000) }
                     Banner(
@@ -188,18 +225,17 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
                         },
                         if (world?.error != null) Tone.WATCH else Tone.INFO,
                         Modifier.padding(bottom = Space.s),
+                        action = if (world?.error == null) null else ({ TextAction(stringResource(R.string.locate_retry), { scope.launch { app.refreshWorld() } }) }),
                     )
-                } else {
-                    FeedBanner(link, feed, Modifier.padding(bottom = Space.s))
                 }
             }
             item(key = "view") {
                 Column(Modifier.padding(top = Space.xs)) {
                     if (points.isNotEmpty()) {
-                        ChipRow {
-                            Chip(stringResource(R.string.live_view_near), nearView, { nearChoice = true })
-                            Chip(stringResource(R.string.live_view_world), !nearView, { nearChoice = false })
-                        }
+                        Segments(
+                            listOf(Choix("near", stringResource(R.string.live_view_near)), Choix("world", stringResource(R.string.live_view_world))),
+                            if (nearView) "near" else "world", { nearChoice = it == "near" },
+                        )
                     } else {
                         Text(stringResource(R.string.live_world_because), style = Sos.type.small, color = Sos.colors.t3)
                         TextAction(stringResource(R.string.places_add), onPlaces)
@@ -209,14 +245,20 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
             if (nearView) item(key = "elsewhere") {
                 Card(onClick = { nearChoice = false }, modifier = Modifier.padding(vertical = Space.xs)) {
                     Overline(stringResource(R.string.live_elsewhere_overline))
+                    Spacer(Modifier.height(Space.xs))
                     Text(
                         when {
-                            elsewhere == null -> stringResource(R.string.live_elsewhere_reading)
-                            elsewhere.isEmpty() -> stringResource(R.string.live_elsewhere_none)
-                            else -> pluralStringResource(R.plurals.live_elsewhere_count, elsewhere.size, elsewhere.size)
+                            !elsewhere.isNullOrEmpty() -> pluralStringResource(R.plurals.live_elsewhere_count, elsewhere.size, elsewhere.size)
+                            elsewhereUnread -> stringResource(R.string.live_elsewhere_unread)
+                            elsewhereKnown == Known.LOADING || elsewhere == null -> stringResource(R.string.live_elsewhere_reading)
+                            else -> stringResource(R.string.live_elsewhere_none)
                         },
                         style = Sos.type.bodyStrong,
-                        color = if (elsewhere.isNullOrEmpty()) Sos.colors.t2 else Sos.colors.t1,
+                        color = when {
+                            !elsewhere.isNullOrEmpty() -> Sos.colors.t1
+                            elsewhereUnread -> Sos.colors.amber
+                            else -> Sos.colors.t2
+                        },
                     )
                     if (!elsewhere.isNullOrEmpty()) {
                         // the most severe one, by name: a far tsunami is SAID, not just counted
@@ -225,44 +267,46 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
                             stringResource(Words.severity(top.severityOf)) + " · " + stringResource(Words.kind(top.kindOf)) + " · " + top.displayPlace,
                             style = Sos.type.small, color = Sos.colors.t2, maxLines = 2,
                         )
-                        TextAction(stringResource(R.string.live_elsewhere_show), { nearChoice = false })
                     }
                 }
             }
-            if (nearView) item(key = "near") {
+            // a position but no place yet: the list is near you, the ALERTS still need a place
+            if (nearView && places.isEmpty()) item(key = "near") {
                 Card(onClick = onPlaces, modifier = Modifier.padding(vertical = Space.xs)) {
-                    Overline(stringResource(R.string.live_near_overline))
-                    Text(
-                        when {
-                            places.isEmpty() -> stringResource(R.string.live_near_none_places)
-                            feed.snapshotRemaining > 0 -> stringResource(R.string.live_loading_rest)
-                            near.isEmpty() -> stringResource(R.string.live_near_quiet)
-                            else -> pluralStringResource(R.plurals.live_near_count, near.size, near.size)
-                        },
-                        style = Sos.type.bodyStrong, color = Sos.colors.t1,
-                    )
+                    Text(stringResource(R.string.live_near_none_places), style = Sos.type.bodyStrong, color = Sos.colors.t1)
                 }
             }
             item(key = "filters") {
                 Column(Modifier.padding(top = Space.s)) {
-                    ChipRow {
-                        LiveFilter.WINDOWS.forEach { m -> Chip(stringResource(windowLabel(m)), window == m, { window = m }) }
-                    }
-                    ChipRow {
-                        val all = kinds.size == Kind.entries.size
-                        Chip(stringResource(R.string.filter_all_kinds), all, { kinds = Kind.entries.map { it.key }.toSet() })
-                        Kind.entries.forEach { k ->
-                            Chip(stringResource(Words.kinds(k)), !all && k.key in kinds, {
-                                kinds = if (all) setOf(k.key) else if (k.key in kinds) (kinds - k.key).ifEmpty { Kind.entries.map { it.key }.toSet() } else kinds + k.key
-                            })
-                        }
-                    }
+                    Filtres(
+                        LiveFilter.WINDOWS.map { Choix(it.toString(), stringResource(windowLabel(it))) }, window.toString(),
+                        { window = it.toInt() }, marge = Space.gutter,
+                    )
+                    val all = kinds.size == Kind.entries.size
+                    FiltresMulti(
+                        listOf(Choix(ALL_KINDS, stringResource(R.string.filter_all_kinds))) + Kind.entries.map { Choix(it.key, stringResource(Words.kinds(it))) },
+                        if (all) setOf(ALL_KINDS) else kinds,
+                        { k ->
+                            val every = Kind.entries.map { it.key }.toSet()
+                            kinds = when {
+                                k == ALL_KINDS -> every
+                                all -> setOf(k)
+                                k in kinds -> (kinds - k).ifEmpty { every }
+                                else -> kinds + k
+                            }
+                        },
+                        marge = Space.gutter,
+                    )
                 }
             }
             when {
                 !worldFromRest && FeedStatusRules.note(link, feed) == DataNote.WAITING -> item(key = "wait") { LoadingState() }
                 worldFromRest && world == null -> item(key = "wait") { LoadingState() }
                 !worldFromRest && visible.isEmpty() && feed.snapshotRemaining > 0 -> item(key = "wait") { LoadingState() }
+                source.isEmpty() && known == Known.NO -> item(key = "unread") {
+                    StateBlock(stringResource(R.string.live_unread_title), body = stringResource(R.string.live_unread_body), icon = Icons.Outlined.CloudOff, tone = Tone.WATCH)
+                }
+                source.isEmpty() && known == Known.LOADING -> item(key = "wait") { LoadingState() }
                 visible.isEmpty() -> item(key = "empty") {
                     StateBlock(
                         stringResource(
@@ -292,7 +336,12 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
         }
     }
 
-    if (!two) {
+    val folded = selected
+    if (!two && folded != null) {
+        // the event open beside the list when the phone was folded stays open, alone
+        BackHandler { selected = null }
+        EventDetail(folded, onBack = { selected = null }, onMap = { onMap(folded) })
+    } else if (!two) {
         list(Modifier.fillMaxSize())
     } else {
         Row(Modifier.fillMaxSize()) {
@@ -314,6 +363,8 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
         }
     }
 }
+
+private const val ALL_KINDS = "all"
 
 fun windowLabel(m: Int): Int = when (m) {
     15 -> R.string.window_15

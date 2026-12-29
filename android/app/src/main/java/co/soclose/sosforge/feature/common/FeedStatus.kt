@@ -13,13 +13,37 @@ import co.soclose.sosforge.core.Fmt
 import co.soclose.sosforge.core.feed.FeedState
 import co.soclose.sosforge.core.live.Link
 import co.soclose.sosforge.ui.kit.Banner
+import co.soclose.sosforge.ui.kit.TextAction
 import co.soclose.sosforge.ui.kit.Tone
 import co.soclose.sosforge.ui.kit.rememberNow
 
 /** What the screen says about the data it shows (pure, FeedStatusTest). */
 enum class DataNote { NONE, CACHE, OFFLINE, UNREACHABLE, BUSY, WAITING }
 
+/** Has the thing we are about to judge been read? Only YES allows the words "nothing" and "quiet". */
+enum class Known { YES, LOADING, NO }
+
 object FeedStatusRules {
+    /** A REST read older than this is no longer an answer about "now" (it is re-read every minute). */
+    const val READ_FRESH_MS = 5 * 60_000L
+
+    /**
+     * May the screen say "nothing near you" from the socket's feed? Only with a live socket whose
+     * picture is complete. A cached copy, a lost link, or no socket at all is "not checked", never quiet.
+     */
+    fun known(link: Link, feed: FeedState): Known = when (link) {
+        Link.LIVE, Link.WATCHING -> if (feed.fromCache || feed.snapshotRemaining > 0) Known.LOADING else Known.YES
+        Link.CONNECTING -> Known.LOADING
+        Link.RECONNECTING, Link.BUSY, Link.OFFLINE, Link.NOT_WANTED -> Known.NO
+    }
+
+    /** The same question for a REST read (the world list, the severe events elsewhere). */
+    fun known(readAt: Long?, failed: Boolean, now: Long): Known = when {
+        failed -> Known.NO
+        readAt == null || readAt <= 0L || now - readAt > READ_FRESH_MS -> Known.LOADING
+        else -> Known.YES
+    }
+
     /** Which honest sentence goes above the data. LIVE data needs none. */
     fun note(link: Link, feed: FeedState): DataNote = when {
         link == Link.LIVE && !feed.fromCache -> DataNote.NONE
@@ -73,5 +97,9 @@ fun FeedBanner(link: Link, feed: FeedState, modifier: Modifier = Modifier) {
             else -> R.string.data_unreachable_title
         },
     )
-    Banner(text, Tone.WATCH, modifier, title = title)
+    Banner(
+        text, Tone.WATCH, modifier, title = title,
+        // no network, or a full server: asking again now would change nothing (the app does it by itself)
+        action = if (note != DataNote.UNREACHABLE && note != DataNote.CACHE) null else ({ TextAction(stringResource(R.string.locate_retry), { ctx.app.live.nudge() }) }),
+    )
 }
