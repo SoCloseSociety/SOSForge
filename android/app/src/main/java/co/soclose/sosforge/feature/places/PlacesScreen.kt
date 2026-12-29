@@ -1,5 +1,6 @@
 package co.soclose.sosforge.feature.places
 
+import co.soclose.sosforge.ui.kit.readingColumn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -104,15 +105,15 @@ fun PlacesScreen(onOpen: (String) -> Unit) {
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     // the briefing left open, held above the grid: folding changes the columns, not what is open
     var briefing by rememberSaveable { mutableStateOf<String?>(null) }
-    val (w, _) = windowDp()
-    val two = twoColumns(w)
+    val (w, h) = windowDp()
+    val two = twoColumns(w, h)
 
     fun save(next: List<Place>) {
         app.prefs.setPlaces(next)
         app.watch.reconcile()
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+    LazyColumn(if (two) Modifier.fillMaxSize() else Modifier.fillMaxHeight().readingColumn().fillMaxWidth(), contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         item(key = "hero") {
             PageHero(
                 title = stringResource(R.string.places_title),

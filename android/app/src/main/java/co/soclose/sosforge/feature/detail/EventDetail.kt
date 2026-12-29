@@ -1,5 +1,11 @@
 package co.soclose.sosforge.feature.detail
 
+import co.soclose.sosforge.ui.kit.windowDp
+import co.soclose.sosforge.ui.kit.Breakpoints
+import co.soclose.sosforge.ui.kit.readingColumn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -87,7 +93,9 @@ fun openUrl(ctx: Context, url: String) {
  * show it on the map. A withdrawn event says so instead of showing stale data.
  */
 @Composable
-fun EventDetail(id: String, onBack: () -> Unit, onMap: () -> Unit, showBack: Boolean = true) {
+fun EventDetail(id: String, onBack: () -> Unit, onMap: () -> Unit, showBack: Boolean = true, pane: Boolean = false) {
+    // alone on an unfolded screen: a reading column, and its two buttons kept left of the fold
+    val wide = !pane && windowDp().first >= Breakpoints.RAIL_DP
     val ctx = LocalContext.current
     val app = ctx.app
     val feed by app.feed.collectAsStateWithLifecycle()
@@ -105,7 +113,7 @@ fun EventDetail(id: String, onBack: () -> Unit, onMap: () -> Unit, showBack: Boo
     LaunchedEffect(id, zonedWorld) { if (e == null && zonedWorld && !ScreensMode.on) app.refreshWorld() }
     LaunchedEffect(version) { if (guidance == null && version != null) app.refreshGuidance() }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.s)) {
+    Column(Modifier.fillMaxHeight().readingColumn().fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.s)) {
         if (showBack) {
             BackRow(onBack)
         }
@@ -121,7 +129,7 @@ fun EventDetail(id: String, onBack: () -> Unit, onMap: () -> Unit, showBack: Boo
         Header(e, now)
         Spacer(Modifier.height(Space.l))
         // wraps at Extra large on the 360 dp cover instead of pushing Share off the card
-        MetaRow {
+        MetaRow(if (wide) Modifier.widthIn(max = 220.dp) else Modifier) {
             PrimaryButton(stringResource(R.string.detail_show_map), onMap, enabled = e.hasPosition, icon = Icons.Outlined.Map)
             SecondaryButton(stringResource(R.string.detail_share), { share(ctx, e, app.prefs.origin.value) }, icon = Icons.Outlined.Share)
         }

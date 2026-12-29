@@ -191,6 +191,13 @@
     <string name="source_ingested">Disimpan</string>
     <string name="source_errors">Kesalahan</string>
     <string name="source_last_error">Kesalahan terakhir</string>
+    <string name="source_error_timeout">Sumber terlalu lama menjawab.</string>
+    <string name="source_error_rate">Sumber membatasi seberapa sering dapat dibaca.</string>
+    <string name="source_error_server">Server sumber melaporkan gangguan.</string>
+    <string name="source_error_refused">Sumber menolak pembacaan.</string>
+    <string name="source_error_network">Sumber tidak dapat dihubungi.</string>
+    <string name="source_error_format">Sumber menjawab dalam bentuk yang tidak dapat dibaca.</string>
+    <string name="source_error_other">Pembacaan terakhir sumber ini gagal.</string>
 
     <string name="set_title">Pengaturan</string>
     <string name="set_alerts">Peringatan</string>

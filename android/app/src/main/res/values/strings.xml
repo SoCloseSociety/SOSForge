@@ -192,6 +192,13 @@
     <string name="source_ingested">Kept</string>
     <string name="source_errors">Errors</string>
     <string name="source_last_error">Last error</string>
+    <string name="source_error_timeout">The source took too long to answer.</string>
+    <string name="source_error_rate">The source is limiting how often it can be read.</string>
+    <string name="source_error_server">The source\'s own server reported a fault.</string>
+    <string name="source_error_refused">The source refused the read.</string>
+    <string name="source_error_network">The source could not be reached.</string>
+    <string name="source_error_format">The source answered in a form that could not be read.</string>
+    <string name="source_error_other">The last read of this source failed.</string>
 
     <string name="set_title">Settings</string>
     <string name="set_alerts">Alerts</string>

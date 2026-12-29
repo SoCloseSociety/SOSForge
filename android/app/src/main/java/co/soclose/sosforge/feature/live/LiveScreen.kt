@@ -1,5 +1,8 @@
 package co.soclose.sosforge.feature.live
 
+import co.soclose.sosforge.ui.kit.Breakpoints
+import co.soclose.sosforge.ui.kit.readingColumn
+import androidx.compose.foundation.layout.widthIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +23,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.FilterAltOff
-import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,7 +90,7 @@ import kotlinx.coroutines.launch
  * Live. Near me by default (the person's position and places), the world's latest otherwise or on
  * demand, newest EVENT first (lesson 5), every age on the server clock, the LIVE pill from the tick
  * watchdog only. In the near view a card keeps counting the severe events ELSEWHERE, so a far
- * tsunami never vanishes. From 780 dp the open event sits beside the list.
+ * tsunami never vanishes. Beside the rail, when each pane keeps 300 dp (Fold inner 752), the open event sits beside the list.
  */
 @Composable
 fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -> Unit) {
@@ -108,8 +110,9 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
     var window by rememberSaveable { mutableIntStateOf(LiveFilter.DEFAULT_WINDOW) }
     var kinds by rememberSaveable { mutableStateOf(Kind.entries.map { it.key }.toSet()) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    val (w, _) = windowDp()
-    val two = twoColumns(w)
+    val (w, h) = windowDp()
+    val two = twoColumns(w, h)
+    val rail = w >= Breakpoints.RAIL_DP
 
     val points = remember(places, here) { NearMe.points(places, here) }
     var nearChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -235,6 +238,8 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
                         Segments(
                             listOf(Choix("near", stringResource(R.string.live_view_near)), Choix("world", stringResource(R.string.live_view_world))),
                             if (nearView) "near" else "world", { nearChoice = it == "near" },
+                            // unfolded: two short words, not a switch stretched across the fold
+                            modifier = if (rail) Modifier.widthIn(max = 220.dp) else Modifier,
                         )
                     } else {
                         Text(stringResource(R.string.live_world_because), style = Sos.type.small, color = Sos.colors.t3)
@@ -342,22 +347,20 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
         BackHandler { selected = null }
         EventDetail(folded, onBack = { selected = null }, onMap = { onMap(folded) })
     } else if (!two) {
-        list(Modifier.fillMaxSize())
+        list(Modifier.fillMaxHeight().readingColumn().fillMaxWidth())
     } else {
-        Row(Modifier.fillMaxSize()) {
-            list(Modifier.weight(1f).fillMaxHeight())
-            Box(Modifier.padding(vertical = Space.l).width(1.dp).fillMaxHeight().background(Sos.colors.line))
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                val id = selected
-                if (id != null && (feed.byId(id) != null || world?.events?.any { it.id == id } == true)) {
-                    EventDetail(id, onBack = { selected = null }, onMap = { onMap(id) }, showBack = false)
-                } else {
-                    StateBlock(
-                        stringResource(R.string.live_pick_title),
-                        body = stringResource(R.string.live_pick_body),
-                        icon = Icons.Outlined.TouchApp,
-                        modifier = Modifier.fillMaxWidth().padding(top = 80.dp),
-                    )
+        // never an empty pane: the list stands alone until an alert is picked, then list + detail
+        val id = selected?.takeIf { feed.byId(it) != null || world?.events?.any { e -> e.id == it } == true }
+        // Back empties the right pane before it leaves the page
+        BackHandler(enabled = id != null) { selected = null }
+        if (id == null) {
+            list(Modifier.fillMaxHeight().readingColumn().fillMaxWidth())
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                list(Modifier.weight(1f).fillMaxHeight())
+                Box(Modifier.padding(vertical = Space.l).width(1.dp).fillMaxHeight().background(Sos.colors.line))
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    EventDetail(id, onBack = { selected = null }, onMap = { onMap(id) }, pane = true)
                 }
             }
         }

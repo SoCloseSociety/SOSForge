@@ -18,7 +18,7 @@ network error says "unreachable, retrying", never "the server is down".
   background watch (live watch, then the battery exemption; skippable), done.
 - **Live**: the world feed, newest EVENT first, severity glyph + word, ages on the server clock,
   window and kind filters (the window never cuts a running alert), the "near your places" line.
-  From 780 dp the open event sits beside the list.
+  Beside the rail, when each pane keeps 300 dp (Fold inner 752), the open event sits beside the list.
 - **Map**: MapLibre Native, the web's OpenFreeMap basemap (`dark` in Lunaire, `positron` in Doux),
   markers by severity, the places drawn with their radius. If the style cannot load, a plain
   background; if the map cannot start at all, a fallback and the feed keeps running.
@@ -147,4 +147,4 @@ Doux), Plex Sans and Plex Mono, mint as the thread and as "ok / live" only. The 
 palette keeps the web's hues in both themes and moves only the lightness; every severity word passes
 WCAG AA on every surface of both themes and on its own pill (measured in `RulesTest`, printed on each
 run). Each severity has a glyph of a different shape (ring, square, triangle, diamond, octagon) plus
-its word. Width frontiers: 600 dp (bottom bar below, left rail above) and 780 dp (two columns above).
+its word. One width frontier: 600 dp (bottom bar below, left rail above); two columns when each pane keeps 300 dp beside the rail, one reading column of 560 dp otherwise.

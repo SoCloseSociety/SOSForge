@@ -126,3 +126,10 @@ class ScreensSheets280Xl : SheetsBase("280x653_x13", 1.3f)
 
 @Config(qualifiers = "w752dp-h835dp-xxhdpi")
 class ScreensSheets752 : SheetsBase("752_lunaire", 1f)
+
+// the sheets at the largest text, on both screens of the Fold
+@Config(qualifiers = "w752dp-h835dp-xxhdpi")
+class ScreensSheets752Xl : SheetsBase("752_lunaire_xl", 1.3f)
+
+@Config(qualifiers = "w360dp-h840dp-xxhdpi")
+class ScreensSheets360Xl : SheetsBase("360x840_x13", 1.3f)

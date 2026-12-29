@@ -190,6 +190,13 @@
     <string name="source_ingested">採用数</string>
     <string name="source_errors">エラー</string>
     <string name="source_last_error">直近のエラー</string>
+    <string name="source_error_timeout">ソースの応答に時間がかかりすぎました。</string>
+    <string name="source_error_rate">ソースが読み取り回数を制限しています。</string>
+    <string name="source_error_server">ソース側のサーバーで障害が発生しました。</string>
+    <string name="source_error_refused">ソースが読み取りを拒否しました。</string>
+    <string name="source_error_network">ソースに接続できませんでした。</string>
+    <string name="source_error_format">ソースの応答を読み取れませんでした。</string>
+    <string name="source_error_other">このソースの直近の読み取りに失敗しました。</string>
 
     <string name="set_title">設定</string>
     <string name="set_alerts">警報</string>

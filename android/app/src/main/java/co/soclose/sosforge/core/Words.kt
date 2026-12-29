@@ -84,6 +84,24 @@ object Words {
 
     fun source(name: String): String = SOURCE_LABEL[name] ?: name
 
+    /**
+     * The server's `last_error` ("HTTPStatusError: Server error '504 Gateway Time-out' for url ...") said in
+     * words. Pure. The text itself stays behind "Show more" (owner rule: no technical text on screen).
+     */
+    fun sourceError(raw: String): Int {
+        val t = raw.lowercase()
+        val status = Regex("""(?:error|status|code|http(?:/[0-9.]+)?)[^0-9]{0,3}([45][0-9]{2})(?![0-9])""").find(t)?.groupValues?.get(1)?.toIntOrNull()
+        return when {
+            "timeout" in t || "timed out" in t || "time-out" in t || status == 504 || status == 408 -> R.string.source_error_timeout
+            status == 429 || "too many requests" in t || "rate limit" in t -> R.string.source_error_rate
+            status != null && status >= 500 -> R.string.source_error_server
+            status != null -> R.string.source_error_refused
+            "connect" in t || "dns" in t || "name or service" in t || "unreachable" in t || "ssl" in t || "certificate" in t || "reset" in t -> R.string.source_error_network
+            "json" in t || "decode" in t || "parse" in t || "xml" in t || "validation" in t || "keyerror" in t || "valueerror" in t -> R.string.source_error_format
+            else -> R.string.source_error_other
+        }
+    }
+
     /** The server's own display name when it sent one, this build's table otherwise, the key last. */
     fun source(s: co.soclose.sosforge.core.net.SourceHealth): String =
         s.label?.trim()?.takeIf { it.isNotEmpty() } ?: source(s.name)

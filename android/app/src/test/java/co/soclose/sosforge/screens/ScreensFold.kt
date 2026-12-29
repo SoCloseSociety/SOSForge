@@ -1,5 +1,6 @@
 package co.soclose.sosforge.screens
 
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,6 +43,7 @@ import kotlin.math.roundToInt
 @Config(qualifiers = "en-w840dp-h840dp-xhdpi")
 class ScreensFold : ScreensBase("fold", 1f, ThemeMode.LUNAIRE) {
     private var size by mutableStateOf(CLOSED)
+    override val foldCheck = false
 
     private fun phone(start: String, name: String) = shoot(name) {
         val d = LocalDensity.current
@@ -133,6 +135,54 @@ class ScreensFold : ScreensBase("fold", 1f, ThemeMode.LUNAIRE) {
         assertFalse(rule.activity.isFinishing)
         back()
         assertTrue(rule.activity.isFinishing)
+    }
+
+    @Test fun an_open_alert_survives_the_fold_and_keeps_the_menu() {
+        phone(Routes.LIVE, "alert_fold")
+        tap(hasText("Alpine", substring = true) and hasClickAction())
+        assertTrue("the alert's own page on the cover screen", shown("Show on map"))
+        assertEquals("the bar stays under it", 4, tabs())
+        fold(OPEN)
+        assertTrue("still open, unfolded", shown("Show on map"))
+        assertEquals("the rail stays beside it", 5, tabs())
+        lit(R.string.tab_live)
+        fold(CLOSED)
+        assertTrue("still open, folded again", shown("Show on map"))
+        back()
+        assertFalse(shown("Show on map"))
+        lit(R.string.tab_live)
+        assertFalse(rule.activity.isFinishing)
+    }
+
+    @Test fun unfolded_back_empties_the_right_pane_before_it_leaves() {
+        phone(Routes.LIVE, "pane_back")
+        fold(OPEN)
+        assertFalse("no empty pane, no alert open yet", shown("Show on map"))
+        tap(hasText("Alpine", substring = true) and hasClickAction())
+        assertTrue("list + detail", shown("Show on map") && shown("World"))
+        // folded with the pane open: the alert stays open, alone; unfolded again: beside its list
+        fold(CLOSED)
+        assertTrue(shown("Show on map"))
+        fold(OPEN)
+        assertTrue(shown("Show on map") && shown("World"))
+        back()
+        assertFalse("Back closed the pane", shown("Show on map"))
+        lit(R.string.tab_live)
+        assertFalse("and did not leave", rule.activity.isFinishing)
+        back()
+        assertTrue(rule.activity.isFinishing)
+    }
+
+    @Test fun a_sheet_open_survives_the_fold_with_its_words() {
+        phone(Routes.SOURCES, "sheet_fold")
+        fold(OPEN)
+        tap(hasText("USGS aftershock") and hasClickAction())
+        assertTrue(shown("Last error"))
+        assertFalse("the server's own words stay behind Show more", shown("HTTPStatusError"))
+        fold(CLOSED)
+        assertTrue(shown("Last error"))
+        back()
+        assertFalse(shown("Last error"))
     }
 
     private companion object {

@@ -48,9 +48,10 @@ object Fmt {
         else -> "d" to seconds / 86400
     }
 
-    fun km(ctx: Context, km: Double): String = ctx.getString(R.string.fmt_km, if (km < 10) String.format(Locale.US, "%.1f", km) else km.roundToInt().toString())
+    // a distance or a magnitude that is not a number is "not read", never "NaN" (and roundToInt would throw)
+    fun km(ctx: Context, km: Double): String = if (!km.isFinite()) "--" else ctx.getString(R.string.fmt_km, if (km < 10) String.format(Locale.US, "%.1f", km) else km.roundToInt().toString())
 
-    fun magnitude(m: Double): String = String.format(Locale.US, "%.1f", m)
+    fun magnitude(m: Double): String = if (!m.isFinite()) "--" else String.format(Locale.US, "%.1f", m)
 
     private val UTC_CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.US).withZone(ZoneOffset.UTC)
     private val LOCAL_CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.US)

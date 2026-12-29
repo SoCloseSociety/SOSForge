@@ -1,5 +1,10 @@
 package co.soclose.sosforge.feature.settings
 
+import co.soclose.sosforge.ui.kit.readingColumn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -98,7 +103,7 @@ fun SettingsScreen(onSetup: () -> Unit, onBack: (() -> Unit)? = null) {
     val link = rememberLink()
     val now = rememberNow(5_000L)
     val (w, h) = windowDp()
-    val two = twoColumns(w)
+    val two = twoColumns(w, h)
 
     val left: @Composable () -> Unit = {
         Section(stringResource(R.string.set_alerts)) {
@@ -266,7 +271,7 @@ fun SettingsScreen(onSetup: () -> Unit, onBack: (() -> Unit)? = null) {
         Spacer(Modifier.height(Space.xxl))
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.s)) {
+    Column((if (two) Modifier.fillMaxSize() else Modifier.fillMaxHeight().readingColumn().fillMaxWidth()).verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.s)) {
         PageHero(title = stringResource(R.string.set_title), onBack = onBack)
         if (two) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
@@ -302,11 +307,15 @@ fun textLabel(t: TextSize): Int = when (t) {
 
 @Composable
 fun SwitchRow(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // the whole line is the switch: a target as wide as the card, never a 52 dp knob alone on the fold
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, style = Sos.type.bodyStrong, color = Sos.colors.t1, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(Space.s))
         Switch(
-            checked = checked, onCheckedChange = onChange, enabled = enabled,
+            checked = checked, onCheckedChange = null, enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Sos.colors.onPrimary, checkedTrackColor = Sos.colors.mint,
                 uncheckedThumbColor = Sos.colors.t2, uncheckedTrackColor = Sos.colors.bg4, uncheckedBorderColor = Sos.colors.lineStrong,

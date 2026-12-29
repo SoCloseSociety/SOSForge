@@ -4,6 +4,7 @@ package co.soclose.sosforge.screens
 // window's root view drawn into a Bitmap ourselves (Robolectric NATIVE graphics), inside a Box painted
 // with the theme background, at real panel sizes. No captureToImage: it waits for idle frames.
 
+import co.soclose.sosforge.MainActivity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -126,7 +127,21 @@ abstract class ScreensBase(private val variant: String, private val scale: Float
         File(dir, "overflow.txt").appendText(
             "== $name: ${hard.size} overflow, ${soft.size} ellipsized\n" + (hard.map { "  OVERFLOW $it" } + small.map { "  under44 $it" } + soft.map { "  ellipsized $it" }).joinToString("\n") + "\n",
         )
+        // unfolded (600 dp and more): nothing to press on the fold, and no button wider than 320 dp
+        val dp = rule.activity.resources.displayMetrics.density
+        val onFold = if (foldCheck && bmp.width / dp >= 600f) rule.onAllNodes(isRoot()).fetchSemanticsNodes().flatMap { Overflow.onTheFold(it, bmp.width, dp) } else emptyList()
+        File(dir, "overflow.txt").appendText(onFold.joinToString("") { "  FOLD $it\n" })
         assertTrue("$variant/$name overflows:\n" + hard.joinToString("\n"), hard.isEmpty())
+        assertTrue("$variant/$name on the fold:\n" + onFold.joinToString("\n"), onFold.isEmpty())
+    }
+
+    /** False where the drawn window is not the app's (the folding test holds a 360 or 752 dp screen in a larger one). */
+    protected open val foldCheck = true
+
+    /** The page a tapped notification opens: the alert's own page, inside the shell (the menu stays). */
+    protected fun eventPage(name: String, id: String) {
+        MainActivity.OPEN_EVENT.value = id
+        shoot(name) { Shell(start = Routes.LIVE, onSetup = {}) }
     }
 
     /** A real event with the most to show: a CAP instruction and a position, else the first placed one. */
@@ -154,8 +169,17 @@ abstract class ScreensBase(private val variant: String, private val scale: Float
     @Test fun s4_sources() = shoot("s4_sources") { Shell(start = Routes.SOURCES, onSetup = {}) }
     @Test fun s5_settings() = shoot("s5_settings") { Shell(start = Routes.SETTINGS, onSetup = {}) }
     @Test fun s5b_menu() = shoot("s5b_menu") { Shell(start = if (rule.activity.resources.configuration.screenWidthDp < 600) Routes.MENU else Routes.SETTINGS, onSetup = {}) }
-    @Test fun s6_detail_warning() = shoot("s6_detail_warning") { EventDetail(richEvent(), onBack = {}, onMap = {}) }
-    @Test fun s7_detail_near() = shoot("s7_detail_near") { EventDetail(nearEvent(), onBack = {}, onMap = {}) }
+    @Test fun s6_detail_warning() = eventPage("s6_detail_warning", richEvent())
+    @Test fun s7_detail_near() = eventPage("s7_detail_near", nearEvent())
+
+    /** An alert picked in Live: its own page on the cover screen, list + detail beside the rail. */
+    @Test fun s10_live_alert_open() = shoot("s10_live_alert_open", {
+        // the first alert row in view (its age ends in "ago"); at the largest text on the smallest card none is
+        val rows = androidx.compose.ui.test.hasText(" ago", substring = true) and androidx.compose.ui.test.hasClickAction()
+        assumeTrue("no alert row in view at this size", rule.onAllNodes(rows).fetchSemanticsNodes().isNotEmpty())
+        tap(rows)
+        assertTrue("the alert is open", rule.onAllNodes(androidx.compose.ui.test.hasText(rule.activity.getString(co.soclose.sosforge.R.string.detail_show_map))).fetchSemanticsNodes().isNotEmpty())
+    }) { Shell(start = Routes.LIVE, onSetup = {}) }
 
     @Test fun s8_live_cached_unreachable() {
         val snap = Fixtures.snapshot
@@ -244,6 +268,43 @@ object Overflow {
         }
         walk(root, false)
         return hard to soft
+    }
+
+    /**
+     * The fold of an unfolded window runs down its middle. Listed (and failed): anything to press whose
+     * centre is within 20 dp of it while it is 320 dp wide or less (a button, a switch, a link sitting ON
+     * the fold), anything that does not keep 44 dp to press clear of that band, and a button (under 60 dp
+     * tall and saying one thing: a row or a card of a list says several) wider than 320 dp. Rows and cards as wide as their column cross the fold by nature: they keep a clear side.
+     * The filter lines slide: exempt.
+     */
+    fun onTheFold(root: SemanticsNode, widthPx: Int, density: Float): List<String> {
+        val out = mutableListOf<String>()
+        val mid = widthPx / 2f
+        val lo = mid - 20 * density
+        val hi = mid + 20 * density
+        fun label(n: SemanticsNode): String =
+            (n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
+                ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ") ?: "#${n.id}").take(40)
+        fun walk(n: SemanticsNode, inScroller: Boolean) {
+            val scroller = inScroller || n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
+            val b = n.boundsInRoot
+            if (!scroller && n.config.getOrNull(SemanticsActions.OnClick) != null && b.width > 0 && b.height > 0) {
+                val w = b.width / density
+                val at = "${label(n)} [${(b.left / density).toInt()}..${(b.right / density).toInt()} dp]"
+                val crosses = b.left < hi && b.right > lo
+                val centre = (b.left + b.right) / 2f
+                val clear = maxOf(lo - b.left, b.right - hi) / density
+                // a button says ONE thing; a row or a card of a list (several texts: a name, a state, an age) is content
+                val button = n.config.getOrNull(SemanticsProperties.Role) == androidx.compose.ui.semantics.Role.Button && b.height / density < 60f &&
+                    (n.config.getOrNull(SemanticsProperties.Text)?.size ?: 0) <= 1
+                if (crosses && w <= 320f && centre in lo..hi) out += "centred on the fold: $at"
+                else if (crosses && clear < 44f) out += "under 44 dp clear of the fold: $at"
+                if (button && w > 320.5f) out += "button wider than 320 dp: $at"
+            }
+            n.children.forEach { walk(it, scroller) }
+        }
+        walk(root, false)
+        return out
     }
 
     /** Everything that can be pressed and is smaller than a finger (44 dp), measured on its touch bounds. */

@@ -1,5 +1,6 @@
 package co.soclose.sosforge
 
+import co.soclose.sosforge.ui.kit.contentWidthDp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
@@ -116,17 +117,26 @@ class RulesTest {
 
     // ------------------------------------------------------------------ layout frontiers
 
-    @Test fun only_two_width_frontiers_exist_600_and_780() {
-        assertEquals(listOf(600, 780), Breakpoints.WIDTHS)
+    @Test fun one_width_frontier_600_and_two_columns_when_each_pane_keeps_300() {
+        assertEquals(listOf(600), Breakpoints.WIDTHS)
         assertEquals(NavPlace.BOTTOM_BAR, navFor(599, 800).place)
         assertEquals(NavPlace.LEFT_RAIL, navFor(600, 800).place)
-        assertFalse(twoColumns(779))
-        assertTrue(twoColumns(780))
         // the real fleet widths: Fold cover 360, Fold inner 752 / 835
         assertEquals(NavPlace.BOTTOM_BAR, navFor(360, 780).place)
         assertEquals(NavPlace.LEFT_RAIL, navFor(752, 835).place)
-        assertFalse(twoColumns(752))
-        assertTrue(twoColumns(835))
+        assertFalse(twoColumns(360, 840))
+        assertEquals(632, contentWidthDp(752, 835))
+        assertTrue("the Fold's inner screen: 316 + 316 beside the rail", twoColumns(752, 835))
+        assertTrue(twoColumns(835, 752))
+        // a rail that would squeeze a pane under 300 dp keeps ONE reading column (Pixel Fold inner, 673)
+        assertEquals(553, contentWidthDp(673, 841))
+        assertFalse(twoColumns(673, 841))
+        assertFalse(twoColumns(600, 800))
+        // a phone in landscape: the rail has icons only (68 dp)
+        assertEquals(732, contentWidthDp(800, 360))
+        assertTrue(twoColumns(800, 360))
+        // no layout frontier within 40 dp of the Fold's real sizes
+        for (w in Breakpoints.WIDTHS) for (real in listOf(360, 673, 752, 835, 841)) assertTrue("$w vs $real", kotlin.math.abs(w - real) >= 40)
     }
 
     @Test fun no_other_dp_breakpoint_hides_in_the_screens() {

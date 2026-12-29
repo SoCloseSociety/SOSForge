@@ -1,5 +1,15 @@
 package co.soclose.sosforge.feature.sources
 
+import co.soclose.sosforge.ui.kit.TextAction
+import co.soclose.sosforge.ui.kit.windowDp
+import co.soclose.sosforge.ui.kit.twoColumns
+import co.soclose.sosforge.ui.kit.readingColumn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,7 +55,6 @@ import co.soclose.sosforge.ui.kit.Card
 import co.soclose.sosforge.ui.kit.KeyValue
 import co.soclose.sosforge.ui.kit.Overline
 import co.soclose.sosforge.ui.kit.PageHero
-import co.soclose.sosforge.ui.kit.ShowMore
 import co.soclose.sosforge.ui.kit.Tone
 import co.soclose.sosforge.ui.kit.rememberNow
 import co.soclose.sosforge.ui.theme.Sos
@@ -102,8 +111,10 @@ fun SourcesScreen(onBack: (() -> Unit)? = null) {
     val up = sources.count { it.up }
     val degraded = sources.filter { it.degraded }
     val stats = feed.stats
+    val (w, h) = windowDp()
+    val two = twoColumns(w, h)
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    LazyColumn(if (two) Modifier.fillMaxSize() else Modifier.fillMaxHeight().readingColumn().fillMaxWidth(), contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         item(key = "hero") {
             PageHero(
                 title = stringResource(R.string.sources_title),
@@ -131,11 +142,16 @@ fun SourcesScreen(onBack: (() -> Unit)? = null) {
             )
         }
         // down first, then the half-dead, then the healthy: what needs reading is at the top
-        items(sources.sortedWith(compareBy<SourceHealth>({ if (!it.connected) 0 else if (it.degraded) 1 else 2 }, { Words.source(it) })), key = { it.name }) { s ->
-            SourceCard(s, now, current) { opened = s.name }
+        val sorted = sources.sortedWith(compareBy<SourceHealth>({ if (!it.connected) 0 else if (it.degraded) 1 else 2 }, { Words.source(it) }))
+        // unfolded: two cards a row, so a card's age is no longer 300 dp from its name
+        items(if (two) sorted.chunked(2) else sorted.map { listOf(it) }, key = { r -> r.joinToString { it.name } }) { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                row.forEach { s -> SourceCard(s, now, current, Modifier.weight(1f)) { opened = s.name } }
+                if (row.size == 1 && two) Spacer(Modifier.weight(1f))
+            }
         }
         // figures of the live tick only: without a live link they describe a past hour
-        if (stats != null && link == Link.LIVE) item(key = "stats") { StatsCard(stats, feed.clients) }
+        if (stats != null && link == Link.LIVE) item(key = "stats") { Box(Modifier.readingColumn()) { StatsCard(stats, feed.clients) } }
     }
     sources.firstOrNull { it.name == opened }?.let { s ->
         Popup(Words.source(s), { opened = null }, pied = { Bouton(stringResource(R.string.close), Modifier.weight(1f)) { opened = null } }) { SourceDetail(s, now) }
@@ -159,7 +175,7 @@ private fun StatsCard(s: co.soclose.sosforge.core.net.Stats, clients: Int?) {
 
 /** One source, live: its state, its last delivery, what fails. Everything else opens in the sheet. */
 @Composable
-private fun SourceCard(s: SourceHealth, serverNow: Long, current: Boolean, onOpen: () -> Unit) {
+private fun SourceCard(s: SourceHealth, serverNow: Long, current: Boolean, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val ctx = LocalContext.current
     CarteSuivi(
         nom = Words.source(s),
@@ -183,6 +199,7 @@ private fun SourceCard(s: SourceHealth, serverNow: Long, current: Boolean, onOpe
         ),
         vu = Iso.ms(s.lastOk)?.let { Fmt.age(ctx, (serverNow - it) / 1000) } ?: "--",
         icone = Icons.Outlined.Sensors,
+        modifier = modifier,
         surAppui = onOpen,
         tuiles = if (s.failedNames.isEmpty()) null else ({
             Text(stringResource(R.string.source_failed_feeds, s.failedNames.joinToString(", ")), style = Sos.type.small, color = Sos.colors.amber, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -206,13 +223,24 @@ private fun SourceDetail(s: SourceHealth, serverNow: Long) {
         KeyValue(stringResource(R.string.source_seen), s.eventsSeen?.toString() ?: unknown)
         KeyValue(stringResource(R.string.source_ingested), s.ingested?.toString() ?: unknown)
         KeyValue(stringResource(R.string.source_errors), s.errors?.toString() ?: unknown)
+        // what the server wrote is for a developer: the cause in words, its own text behind "Show more"
         if (!s.lastError.isNullOrBlank()) {
-            Text(stringResource(R.string.source_last_error), style = Sos.type.small, color = Sos.colors.t2)
-            ShowMore(s.lastError, collapsedLines = 1, mono = true)
+            Text(stringResource(R.string.source_last_error), style = Sos.type.small, color = Sos.colors.t2, modifier = Modifier.padding(top = Space.s))
+            Text(stringResource(Words.sourceError(s.lastError)), style = Sos.type.body, color = Sos.colors.t1)
+            Technical(s.name + ":error", s.lastError)
         }
         if (s.failedFeeds.isNotEmpty()) {
-            Text(stringResource(R.string.source_failed_detail), style = Sos.type.small, color = Sos.colors.t2)
-            ShowMore(s.failedFeeds.joinToString("\n") { "${it.feed}: ${it.error.orEmpty()}" }, collapsedLines = 1, mono = true)
+            Text(stringResource(R.string.source_failed_detail), style = Sos.type.small, color = Sos.colors.t2, modifier = Modifier.padding(top = Space.s))
+            Text(s.failedFeeds.joinToString(", ") { it.feed }, style = Sos.type.body, color = Sos.colors.t1)
+            if (s.failedFeeds.any { !it.error.isNullOrBlank() }) Technical(s.name + ":feeds", s.failedFeeds.joinToString("\n") { "${it.feed}: ${it.error.orEmpty()}" })
         }
     }
+}
+
+/** A server's own words (an exception name, a status line): never on the card, shown on demand only. */
+@Composable
+private fun Technical(key: String, raw: String) {
+    var open by rememberSaveable(key) { mutableStateOf(false) }
+    if (open) Text(raw, style = Sos.type.mono, color = Sos.colors.t2)
+    TextAction(stringResource(if (open) R.string.show_less else R.string.show_more), { open = !open })
 }

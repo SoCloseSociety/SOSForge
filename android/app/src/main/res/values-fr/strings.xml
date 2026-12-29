@@ -192,6 +192,13 @@
     <string name="source_ingested">Retenus</string>
     <string name="source_errors">Erreurs</string>
     <string name="source_last_error">Dernière erreur</string>
+    <string name="source_error_timeout">La source a mis trop de temps à répondre.</string>
+    <string name="source_error_rate">La source limite le nombre de lectures.</string>
+    <string name="source_error_server">Le serveur de la source a signalé une panne.</string>
+    <string name="source_error_refused">La source a refusé la lecture.</string>
+    <string name="source_error_network">La source est injoignable.</string>
+    <string name="source_error_format">La source a répondu sous une forme illisible.</string>
+    <string name="source_error_other">La dernière lecture de cette source a échoué.</string>
 
     <string name="set_title">Paramètres</string>
     <string name="set_alerts">Alertes</string>

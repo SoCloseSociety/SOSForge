@@ -1,5 +1,6 @@
 package co.soclose.sosforge.feature.funnel
 
+import co.soclose.sosforge.ui.kit.readingColumn
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -91,7 +92,6 @@ import co.soclose.sosforge.ui.kit.SecondaryButton
 import co.soclose.sosforge.ui.kit.StateBlock
 import co.soclose.sosforge.ui.kit.StatusPill
 import co.soclose.sosforge.ui.kit.Tone
-import co.soclose.sosforge.ui.kit.twoColumns
 import co.soclose.sosforge.ui.kit.windowDp
 import co.soclose.sosforge.ui.theme.Sos
 import co.soclose.sosforge.ui.theme.Space
@@ -172,7 +172,8 @@ fun FunnelScreen(onDone: () -> Unit, start: Step = Step.WELCOME) {
     BackHandler(enabled = step != Step.WELCOME) { step.back()?.let { step = it } }
 
     val (w, h) = windowDp()
-    val wide = twoColumns(w)
+    // no rail here: the two halves of an unfolded window, the fold between them
+    val wide = w >= Breakpoints.RAIL_DP
     val pinned = h >= Breakpoints.SHORT_DP
     val showArt = pinned && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.6f
     val dark = Sos.colors.dark
@@ -222,7 +223,8 @@ fun FunnelScreen(onDone: () -> Unit, start: Step = Step.WELCOME) {
 
     val body: @Composable ColumnScope.() -> Unit = {
         // a landscape phone, and very large text, keep their height for the words and the actions
-        if (showArt) Art(OnboardArt.of(step, dark), maxHeight = (h * 0.22f).dp)
+        // unfolded, a step without a capture shows its art in the right half instead
+        if (showArt && !(wide && side == null)) Art(OnboardArt.of(step, dark), maxHeight = (h * 0.22f).dp)
         when (step) {
             Step.WELCOME -> {
                 PageHero(title = stringResource(R.string.welcome_title), overline = overline, sentence = stringResource(R.string.welcome_sentence))
@@ -332,21 +334,25 @@ fun FunnelScreen(onDone: () -> Unit, start: Step = Step.WELCOME) {
         }
     }
 
-    val maxWidth = if (wide && side != null) 960.dp else 560.dp
+    // unfolded: words and buttons in the LEFT half, the capture (or the art) in the right one, and a gutter
+    // of 40 dp on the fold. The main button is 320 dp at most and never sits on the middle of the window.
+    val gutter = Breakpoints.FOLD_GUTTER_DP.dp
     Column(Modifier.fillMaxSize().background(Sos.colors.bg0).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl, vertical = Space.l),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.widthIn(max = maxWidth).fillMaxWidth()) {
+            Column(Modifier.widthIn(max = if (wide) 1200.dp else 560.dp).fillMaxWidth()) {
                 Progress(step)
-                if (wide && side != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
+                if (wide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gutter)) {
                         Column(Modifier.weight(1f)) {
-                            body()
-                            if (!pinned) ActionBlock(acts)
+                            Column(Modifier.readingColumn()) { body() }
+                            if (!pinned) Column(Modifier.widthIn(max = Breakpoints.BUTTON_MAX_DP.dp)) { ActionBlock(acts) }
                         }
-                        Column(Modifier.weight(0.85f).padding(top = Space.xl)) { side() }
+                        Column(Modifier.weight(1f).padding(top = Space.xl)) {
+                            if (side != null) side() else if (showArt) Art(OnboardArt.of(step, dark), maxHeight = (h * 0.22f).dp)
+                        }
                     }
                 } else {
                     body()
@@ -357,7 +363,13 @@ fun FunnelScreen(onDone: () -> Unit, start: Step = Step.WELCOME) {
         }
         if (pinned) {
             Box(Modifier.fillMaxWidth().background(Sos.colors.line).height(1.dp))
-            Column(
+            if (wide) {
+                // the same two halves as above: the buttons end where the left half ends, before the fold
+                Row(Modifier.fillMaxWidth().background(Sos.colors.bg0).padding(horizontal = Space.xl, vertical = Space.s), horizontalArrangement = Arrangement.spacedBy(gutter)) {
+                    Column(Modifier.weight(1f)) { Column(Modifier.widthIn(max = Breakpoints.BUTTON_MAX_DP.dp).fillMaxWidth()) { ActionBlock(acts, top = 0.dp) } }
+                    Spacer(Modifier.weight(1f))
+                }
+            } else Column(
                 Modifier.fillMaxWidth().background(Sos.colors.bg0).padding(horizontal = Space.xl, vertical = Space.s),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

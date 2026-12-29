@@ -191,6 +191,13 @@
     <string name="source_ingested">Conservados</string>
     <string name="source_errors">Errores</string>
     <string name="source_last_error">Último error</string>
+    <string name="source_error_timeout">La fuente tardó demasiado en responder.</string>
+    <string name="source_error_rate">La fuente limita la frecuencia de lectura.</string>
+    <string name="source_error_server">El servidor de la fuente informó de un fallo.</string>
+    <string name="source_error_refused">La fuente rechazó la lectura.</string>
+    <string name="source_error_network">No se pudo contactar con la fuente.</string>
+    <string name="source_error_format">La fuente respondió en un formato ilegible.</string>
+    <string name="source_error_other">La última lectura de esta fuente falló.</string>
 
     <string name="set_title">Ajustes</string>
     <string name="set_alerts">Alertas</string>

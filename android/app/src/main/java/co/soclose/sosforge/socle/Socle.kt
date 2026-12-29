@@ -9,6 +9,7 @@
  */
 package co.soclose.sosforge.socle
 
+import androidx.compose.foundation.layout.widthIn
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
@@ -162,6 +163,9 @@ fun fenetre(): DpSize {
 /** 50 % pour une question, 75 % pour un detail ; planchers de KR pour une fenetre basse. */
 fun plafond(hauteur: Dp, question: Boolean): Dp =
     minOf(hauteur * 0.9f, if (question) maxOf(hauteur * 0.5f, 360.dp) else maxOf(hauteur * 0.75f, 480.dp))
+
+/** Le panneau droit d'une fenetre de 600 dp et plus : la moitie de la fenetre, bornee de 380 a 520 dp (752 -> 380, bord a x = 372). */
+fun largeurPanneau(largeur: Dp): Dp = (largeur * 0.5f).coerceIn(380.dp, 520.dp)
 
 /** Nouvel essai automatique apres [echecs] lectures ratees de suite : 5, 10, 20, 40, puis 60 s. */
 fun delaiReprise(echecs: Int): Long = if (echecs <= 0) 0L else minOf(60_000L, 5_000L shl (echecs - 1).coerceAtMost(4))
@@ -395,8 +399,11 @@ fun Popup(
             contentAlignment = if (large) Alignment.CenterEnd else Alignment.BottomCenter,
         ) {
             val serre = maxHeight < 240.dp
-            val forme = if (large) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
-            val taille = if (large) Modifier.width((f.width * 0.5f).coerceIn(380.dp, 520.dp)).fillMaxHeight() else Modifier.fillMaxWidth().heightIn(max = plafond(f.height, question))
+            // a question is two lines: beside the fold it keeps the height of its words, no empty panel under it
+            val courte = large && question
+            val forme = if (courte) RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp) else if (large) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+            val moitie = Modifier.width(largeurPanneau(f.width))
+            val taille = if (courte) moitie.heightIn(max = plafond(f.height, true)) else if (large) moitie.fillMaxHeight() else Modifier.fillMaxWidth().heightIn(max = plafond(f.height, question))
             Column(
                 Modifier.graphicsLayer {
                     translationY = dy + if (large) 0f else entree.value * 40.dp.toPx()
@@ -404,7 +411,7 @@ fun Popup(
                     alpha = 1f - entree.value
                 }.then(taille).clip(forme).background(C.bg1).border(1.dp, C.fort, forme)
                     .pointerInput(Unit) { detectTapGestures { } } // un tap dans la popup ne la ferme pas
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(if (large) WindowInsetsSides.Vertical + WindowInsetsSides.End else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(if (courte) WindowInsetsSides.End else if (large) WindowInsetsSides.Vertical + WindowInsetsSides.End else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .then(if (serre) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(start = 20.dp, end = 20.dp, top = if (large) 24.dp else 0.dp, bottom = if (serre) 8.dp else 20.dp),
             ) {
@@ -426,7 +433,8 @@ fun Popup(
                     (if (serre) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp), content = corps,
                 )
-                if (pied != null) Row(Modifier.fillMaxWidth().padding(top = if (serre) 12.dp else 20.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp), content = pied)
+                // dans le panneau droit, les boutons du pied font 320 dp au plus a eux deux
+                if (pied != null) Row((if (large) Modifier.widthIn(max = 320.dp) else Modifier).fillMaxWidth().padding(top = if (serre) 12.dp else 20.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp), content = pied)
             }
         }
     }
