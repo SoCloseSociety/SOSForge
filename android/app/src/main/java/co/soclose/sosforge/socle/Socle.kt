@@ -304,7 +304,8 @@ private fun Ligne(choix: List<Choix>, actifs: Set<String>, centre: String?, role
     ) {
         itemsIndexed(choix, key = { _, c -> c.id }) { _, c ->
             val on = c.id in actifs
-            Box(Modifier.heightIn(min = 44.dp).selectable(selected = on, role = role) { surChoix(c.id) }, contentAlignment = Alignment.Center) {
+            // 4 dp dessus et dessous, meme quand le grand texte grandit la pastille : deux lignes ne se touchent jamais
+            Box(Modifier.heightIn(min = 44.dp).selectable(selected = on, role = role) { surChoix(c.id) }.padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                 Row(
                     Modifier.heightIn(min = 36.dp).background(if (on) C.bg3 else C.bg2, CircleShape).border(1.dp, if (on) C.t1 else C.filet, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),

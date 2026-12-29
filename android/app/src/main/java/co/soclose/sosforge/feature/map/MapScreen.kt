@@ -22,14 +22,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -166,6 +169,8 @@ fun MapScreen(focusId: String?, onOpen: (String) -> Unit) {
     // an unfocused, card-less map because both looked only at the zoned feed
     fun byId(id: String): SosEvent? = all.firstOrNull { it.id == id }
     val preview = LocalInspectionMode.current || ScreensMode.on
+    // the pills may take one line or several: the map's credits go under them, whatever their height
+    var pillsPx by remember { mutableIntStateOf(0) }
 
     Box(Modifier.fillMaxSize()) {
         if (preview || failed != null) {
@@ -173,10 +178,10 @@ fun MapScreen(focusId: String?, onOpen: (String) -> Unit) {
         } else {
             LiveMap(
                 events = shown, places = places, dark = dark, focus = focusId?.let { byId(it) },
-                onPick = { picked = it }, onFail = { failed = it },
+                onPick = { picked = it }, onFail = { failed = it }, creditsTopPx = pillsPx,
             )
         }
-        FlowRow(Modifier.align(Alignment.TopStart).padding(Space.m), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        FlowRow(Modifier.align(Alignment.TopStart).onSizeChanged { pillsPx = it.height }.testTag(MAP_PILLS).padding(Space.m), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             LinkPill(link)
             // the world half of this map is a REST read: it never wears the LIVE pill, it says its age
             if (zonedServer) {
@@ -210,6 +215,9 @@ fun MapScreen(focusId: String?, onOpen: (String) -> Unit) {
     }
 }
 
+/** The pills over the map; the credits start at this node's bottom, its lower margin included. */
+internal const val MAP_PILLS = "map-pills"
+
 @Composable
 private fun Legend() {
     Card(Modifier.widthIn(max = 560.dp)) {
@@ -241,7 +249,7 @@ private fun MapFallback(reason: String?) {
  * down. Its lifecycle follows the screen's.
  */
 @Composable
-private fun LiveMap(events: List<SosEvent>, places: List<Place>, dark: Boolean, focus: SosEvent?, onPick: (String) -> Unit, onFail: (String) -> Unit) {
+private fun LiveMap(events: List<SosEvent>, places: List<Place>, dark: Boolean, focus: SosEvent?, onPick: (String) -> Unit, onFail: (String) -> Unit, creditsTopPx: Int) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val created = remember { runCatching { createMap(ctx) } }
@@ -279,12 +287,9 @@ private fun LiveMap(events: List<SosEvent>, places: List<Place>, dark: Boolean, 
                 m.uiSettings.isRotateGesturesEnabled = false
                 m.uiSettings.isTiltGesturesEnabled = false
                 // the legend and the picked-event card live at the bottom: the OpenStreetMap
-                // attribution (required by its licence) and the logo go to the free top-right corner
+                // attribution (required by its licence) and the logo go to the right, under the pills
                 m.uiSettings.attributionGravity = android.view.Gravity.TOP or android.view.Gravity.END
                 m.uiSettings.logoGravity = android.view.Gravity.TOP or android.view.Gravity.END
-                val px = (8 * view.resources.displayMetrics.density).toInt()
-                m.uiSettings.setAttributionMargins(0, px, px, 0)
-                m.uiSettings.setLogoMargins(0, px, 12 * px, 0)
                 m.cameraPosition = CameraPosition.Builder().target(LatLng(20.0, 10.0)).zoom(1.2).build()
                 view.addOnDidFailLoadingMapListener {
                     // the basemap host is down or blocked: a plain background, the markers still draw
@@ -299,6 +304,16 @@ private fun LiveMap(events: List<SosEvent>, places: List<Place>, dark: Boolean, 
                 }
             }
         }.onFailure { onFail(it.javaClass.simpleName) }
+    }
+
+    // seen on the real Fold (0.2.0): pinned to the top edge, the logo covered the "World list" pill
+    LaunchedEffect(map, creditsTopPx) {
+        val ui = map?.uiSettings ?: return@LaunchedEffect
+        val px = (8 * view.resources.displayMetrics.density).toInt()
+        runCatching {
+            ui.setAttributionMargins(0, creditsTopPx, px, 0)
+            ui.setLogoMargins(0, creditsTopPx, 12 * px, 0)
+        }
     }
 
     LaunchedEffect(style, events) {
