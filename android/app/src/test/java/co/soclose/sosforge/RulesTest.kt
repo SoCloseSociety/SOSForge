@@ -106,7 +106,7 @@ class RulesTest {
 
     @Test fun the_tokens_are_the_charte_values() {
         // SentinelHouse/08-sentinel-home/sentinel_home/ui/charte.css, :root and :root[data-theme="doux"]
-        assertEquals(Color(0xFF06080A), Lunaire.bg0)
+        assertEquals(Color(0xFF05070A), Lunaire.bg0) // the fleet's ground (SOCLE section 2), one step under the charte's
         assertEquals(Color(0xFFE9EEF2), Lunaire.t1)
         assertEquals(Color(0xFF34E5A0), Lunaire.mint)
         assertEquals(Color(0xFFF3ECDF), Doux.bg0)

@@ -7,6 +7,10 @@ package co.soclose.sosforge.screens
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.view.View
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -35,7 +39,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -59,7 +62,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class ScreensBase(private val variant: String, private val scale: Float, private val mode: ThemeMode) {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
-    private lateinit var app: SosApp
+    protected lateinit var app: SosApp
 
     @Before fun seed() {
         assumeTrue("screenshots run with -Psos.screens=true", System.getProperty("sos.screens") == "true")
@@ -79,26 +82,49 @@ abstract class ScreensBase(private val variant: String, private val scale: Float
         app.seedVersionForScreens(ApiVersion(null, listOf(ApiVersion.GUIDANCE, ApiVersion.WS_ZONES)), g)
     }
 
-    private fun shoot(name: String, content: @Composable () -> Unit) {
+    /** All the window roots (the app, then each sheet), bottom to top. */
+    @Suppress("UNCHECKED_CAST")
+    protected fun windows(): List<View> {
+        val g = Class.forName("android.view.WindowManagerGlobal")
+        val inst = g.getMethod("getInstance").invoke(null)
+        return (g.getDeclaredField("mViews").apply { isAccessible = true }.get(inst) as List<View>).filter { it.width > 0 }
+    }
+
+    protected fun settle(rounds: Int = 6) = repeat(rounds) {
+        Thread.sleep(40)
+        rule.mainClock.advanceTimeBy(300)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    protected fun tap(m: SemanticsMatcher, index: Int = 0) {
+        val nodes = rule.onAllNodes(m)
+        settle(1)
+        nodes[index].performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+    }
+
+    protected fun shoot(name: String, act: () -> Unit = {}, content: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             SosTheme(mode = mode, textScale = scale) {
                 Box(Modifier.fillMaxSize().background(Sos.colors.bg0)) { content() }
             }
         }
-        repeat(6) {
-            Thread.sleep(40)
-            rule.mainClock.advanceTimeBy(300)
-            shadowOf(Looper.getMainLooper()).idle()
-        }
-        val root = rule.activity.window.decorView.rootView
-        val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bmp))
+        settle()
+        act()
+        val roots = windows()
+        val bmp = Bitmap.createBitmap(roots.first().width, roots.first().height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        roots.forEach { it.draw(canvas) }
         val dir = File(System.getProperty("sos.screens.out") ?: "build/screens", variant).apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        val (hard, soft) = Overflow.check(rule.onRoot(useUnmergedTree = true).fetchSemanticsNode(), root.width)
+        val nodes = rule.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
+        val checks = nodes.map { Overflow.check(it, bmp.width) }
+        val hard = checks.flatMap { it.first }
+        val soft = checks.flatMap { it.second }
+        val small = rule.onAllNodes(isRoot()).fetchSemanticsNodes().flatMap { Overflow.underFinger(it, 44 * rule.activity.resources.displayMetrics.density) }
         File(dir, "overflow.txt").appendText(
-            "== $name: ${hard.size} overflow, ${soft.size} ellipsized\n" + (hard.map { "  OVERFLOW $it" } + soft.map { "  ellipsized $it" }).joinToString("\n") + "\n",
+            "== $name: ${hard.size} overflow, ${soft.size} ellipsized\n" + (hard.map { "  OVERFLOW $it" } + small.map { "  under44 $it" } + soft.map { "  ellipsized $it" }).joinToString("\n") + "\n",
         )
         assertTrue("$variant/$name overflows:\n" + hard.joinToString("\n"), hard.isEmpty())
     }
@@ -127,6 +153,7 @@ abstract class ScreensBase(private val variant: String, private val scale: Float
     @Test fun s3_places() = shoot("s3_places") { Shell(start = Routes.PLACES, onSetup = {}) }
     @Test fun s4_sources() = shoot("s4_sources") { Shell(start = Routes.SOURCES, onSetup = {}) }
     @Test fun s5_settings() = shoot("s5_settings") { Shell(start = Routes.SETTINGS, onSetup = {}) }
+    @Test fun s5b_menu() = shoot("s5b_menu") { Shell(start = if (rule.activity.resources.configuration.screenWidthDp < 600) Routes.MENU else Routes.SETTINGS, onSetup = {}) }
     @Test fun s6_detail_warning() = shoot("s6_detail_warning") { EventDetail(richEvent(), onBack = {}, onMap = {}) }
     @Test fun s7_detail_near() = shoot("s7_detail_near") { EventDetail(nearEvent(), onBack = {}, onMap = {}) }
 
@@ -217,6 +244,24 @@ object Overflow {
         }
         walk(root, false)
         return hard to soft
+    }
+
+    /** Everything that can be pressed and is smaller than a finger (44 dp), measured on its touch bounds. */
+    fun underFinger(root: SemanticsNode, minPx: Float): List<String> {
+        val out = mutableListOf<String>()
+        fun walk(n: SemanticsNode, scrolled: Boolean) {
+            val sc = scrolled || n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null || n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
+            val b = n.touchBoundsInRoot
+            // inside a scroller a half-visible row is clipped, not small: its full size is asked instead
+            val w = if (sc) maxOf(b.width, n.size.width.toFloat()) else b.width
+            val h = if (sc) maxOf(b.height, n.size.height.toFloat()) else b.height
+            if (n.config.getOrNull(SemanticsActions.OnClick) != null && b.width > 0 && (w < minPx - 1 || h < minPx - 1)) {
+                out += (n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: "#${n.id}").take(40) + " ${w.toInt()}x${h.toInt()} px"
+            }
+            n.children.forEach { walk(it, sc) }
+        }
+        walk(root, false)
+        return out
     }
 
     /**
