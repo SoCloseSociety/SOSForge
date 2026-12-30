@@ -1,5 +1,7 @@
 package co.soclose.sosforge.feature.funnel
 
+import androidx.compose.foundation.ScrollState
+import co.soclose.sosforge.socle.defile
 import co.soclose.sosforge.ui.kit.readingColumn
 import android.Manifest
 import android.os.Build
@@ -32,10 +34,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -146,6 +147,12 @@ fun FunnelScreen(onDone: () -> Unit, start: Step = Step.WELCOME) {
     val ctx = LocalContext.current
     val app = ctx.app
     var step by rememberSaveable { mutableStateOf(start) }
+    // each step starts at its top; a step gone back to is where it was left
+    val pages = remember { mutableMapOf<Step, ScrollState>() }
+    fun go(to: Step) {
+        pages.remove(to)
+        step = to
+    }
     val places by app.prefs.places.collectAsStateWithLifecycle()
     val alerts by app.prefs.alerts.collectAsStateWithLifecycle()
     val watchLive by app.prefs.watchLive.collectAsStateWithLifecycle()
@@ -182,21 +189,21 @@ fun FunnelScreen(onDone: () -> Unit, start: Step = Step.WELCOME) {
     val askNotif = !notifOk && !notifAsked && Build.VERSION.SDK_INT >= 33
 
     val acts = when (step) {
-        Step.WELCOME -> Acts(stringResource(R.string.welcome_go), { step = step.next() }, stringResource(R.string.funnel_skip_all), finish)
-        Step.PLACES -> Acts(stringResource(if (places.isEmpty()) R.string.fplaces_continue_none else R.string.funnel_continue), { step = step.next() }, onBack = back)
-        Step.KINDS -> Acts(stringResource(R.string.funnel_continue), { step = step.next() }, onBack = back)
+        Step.WELCOME -> Acts(stringResource(R.string.welcome_go), { go(step.next()) }, stringResource(R.string.funnel_skip_all), finish)
+        Step.PLACES -> Acts(stringResource(if (places.isEmpty()) R.string.fplaces_continue_none else R.string.funnel_continue), { go(step.next()) }, onBack = back)
+        Step.KINDS -> Acts(stringResource(R.string.funnel_continue), { go(step.next()) }, onBack = back)
         Step.NOTIFY -> Acts(
             stringResource(if (askNotif) R.string.fnotify_allow else R.string.funnel_continue),
-            { if (askNotif) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else step = step.next() },
-            if (askNotif) stringResource(R.string.not_now) else null, { step = step.next() }, back,
+            { if (askNotif) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else go(step.next()) },
+            if (askNotif) stringResource(R.string.not_now) else null, { go(step.next()) }, back,
         )
         Step.BACKGROUND -> when {
             // no place: the watch has nothing to watch. The way back to add one comes first (0.1.1 on the
             // owner's Fold: the position failed, no place was added, and this step ended on "Continue"
             // with the watch never started)
-            places.isEmpty() -> Acts(stringResource(R.string.fbg_add_place), { step = Step.PLACES }, stringResource(R.string.fbg_continue_without), { step = step.next() }, back)
-            !watchLive -> Acts(stringResource(R.string.fbg_turn_on), { app.watch.setLive(true); resumed++ }, stringResource(R.string.fbg_skip), { step = step.next() }, back)
-            else -> Acts(stringResource(R.string.funnel_continue), { step = step.next() }, onBack = back)
+            places.isEmpty() -> Acts(stringResource(R.string.fbg_add_place), { go(Step.PLACES) }, stringResource(R.string.fbg_continue_without), { go(step.next()) }, back)
+            !watchLive -> Acts(stringResource(R.string.fbg_turn_on), { app.watch.setLive(true); resumed++ }, stringResource(R.string.fbg_skip), { go(step.next()) }, back)
+            else -> Acts(stringResource(R.string.funnel_continue), { go(step.next()) }, onBack = back)
         }
         Step.DONE -> Acts(stringResource(R.string.fdone_go), finish, onBack = back)
     }
@@ -339,7 +346,7 @@ fun FunnelScreen(onDone: () -> Unit, start: Step = Step.WELCOME) {
     val gutter = Breakpoints.FOLD_GUTTER_DP.dp
     Column(Modifier.fillMaxSize().background(Sos.colors.bg0).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl, vertical = Space.l),
+            Modifier.weight(1f).fillMaxWidth().defile(pages.getOrPut(step) { ScrollState(0) }).padding(horizontal = Space.xl, vertical = Space.l),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = if (wide) 1200.dp else 560.dp).fillMaxWidth()) {

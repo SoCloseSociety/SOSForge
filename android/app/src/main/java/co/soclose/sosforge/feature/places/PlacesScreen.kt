@@ -1,5 +1,6 @@
 package co.soclose.sosforge.feature.places
 
+import co.soclose.sosforge.socle.positionListe
 import co.soclose.sosforge.ui.kit.readingColumn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -113,7 +114,7 @@ fun PlacesScreen(onOpen: (String) -> Unit) {
         app.watch.reconcile()
     }
 
-    LazyColumn(if (two) Modifier.fillMaxSize() else Modifier.fillMaxHeight().readingColumn().fillMaxWidth(), contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+    LazyColumn(if (two) Modifier.fillMaxSize() else Modifier.fillMaxHeight().readingColumn().fillMaxWidth(), positionListe(), contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         item(key = "hero") {
             PageHero(
                 title = stringResource(R.string.places_title),
@@ -159,7 +160,6 @@ fun PlacesScreen(onOpen: (String) -> Unit) {
                         }
                     }
                 }
-                if (row.size == 1 && two) Spacer(Modifier.weight(1f))
             }
         }
         item(key = "privacy") {

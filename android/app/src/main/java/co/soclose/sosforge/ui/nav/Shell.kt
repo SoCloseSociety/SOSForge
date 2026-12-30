@@ -4,6 +4,9 @@ package co.soclose.sosforge.ui.nav
 // pages a person comes for, plus Menu; from 600 dp a LEFT rail with every page and no Menu. The NavHost
 // sits in ONE place of the tree, so folding the phone changes the menu around the page, not the page.
 
+import androidx.compose.runtime.CompositionLocalProvider
+import co.soclose.sosforge.socle.Ouvertures
+import co.soclose.sosforge.socle.LocalOuverture
 import co.soclose.sosforge.ui.kit.Breakpoints
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -103,21 +106,36 @@ private val TABS = listOf(
     Tab(Routes.MENU, R.string.tab_menu, Icons.Outlined.Menu, Ou.Barre),
 )
 
-class Nav(private val c: NavHostController) {
+/** A door, a row or a link OPENS a page: at its top (socle/Ouverture.kt). Back does not. */
+class Nav(private val c: NavHostController, val ouvertures: Ouvertures = Ouvertures()) {
     /** A door of the menu. Menu always opens on itself, never on the page last read behind it. */
-    fun tab(route: String) = c.navigate(if (route == Routes.MAP) "map" else route) {
+    fun tab(route: String) {
+        ouvertures.ouvrir(route)
+        go(route)
+    }
+
+    private fun go(route: String) = c.navigate(if (route == Routes.MAP) "map" else route) {
         popUpTo(Routes.LIVE) { saveState = true }
         launchSingleTop = true
         restoreState = route != Routes.MENU
     }
 
-    /** The door already lit, tapped again: back to that page itself. */
+    /** The door already lit, tapped again: back to that page itself, at its top. */
     fun top(route: String) {
-        if (!c.popBackStack(route, false)) tab(route)
+        ouvertures.ouvrir(route)
+        up(route)
+    }
+
+    /** The arrow of a page behind Menu: Menu as it was left. */
+    fun up(route: String) {
+        if (!c.popBackStack(route, false)) go(route)
     }
 
     /** A page behind Menu: Back returns to Menu. */
-    fun under(route: String) = c.navigate(route) { launchSingleTop = true }
+    fun under(route: String) {
+        ouvertures.ouvrir(route)
+        c.navigate(route) { launchSingleTop = true }
+    }
 
     fun event(id: String) = c.navigate(Routes.event(id)) { launchSingleTop = true }
     fun map(focus: String) = c.navigate(Routes.map(focus)) {
@@ -160,19 +178,19 @@ fun Shell(start: String = Routes.LIVE, onSetup: () -> Unit) {
             Outage()
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 // Sources and Settings: under Menu on the bar (an arrow back), doors of their own on the rail
-                val up: (() -> Unit)? = if (bar) ({ nav.top(Routes.MENU) }) else null
+                val up: (() -> Unit)? = if (bar) ({ nav.up(Routes.MENU) }) else null
                 NavHost(controller, startDestination = start, modifier = Modifier.fillMaxSize()) {
-                    composable(Routes.LIVE) { Page { LiveScreen(onOpen = nav::event, onPlaces = { nav.tab(Routes.PLACES) }, onMap = { nav.map(it) }) } }
+                    composable(Routes.LIVE) { Page(nav.ouvertures.de(Routes.LIVE)) { LiveScreen(onOpen = nav::event, onPlaces = { nav.tab(Routes.PLACES) }, onMap = { nav.map(it) }) } }
                     composable(Routes.MAP, arguments = listOf(navArgument("focus") { type = NavType.StringType; nullable = true; defaultValue = null })) {
                         MapScreen(focusId = it.arguments?.getString("focus"), onOpen = nav::event)
                     }
-                    composable(Routes.PLACES) { Page { PlacesScreen(onOpen = nav::event) } }
-                    composable(Routes.MENU) { Page { MenuScreen(onOpen = nav::under, onSetup = onSetup) } }
-                    composable(Routes.SOURCES) { Page { SourcesScreen(onBack = up) } }
-                    composable(Routes.SETTINGS) { Page { SettingsScreen(onSetup = onSetup, onBack = up) } }
+                    composable(Routes.PLACES) { Page(nav.ouvertures.de(Routes.PLACES)) { PlacesScreen(onOpen = nav::event) } }
+                    composable(Routes.MENU) { Page(nav.ouvertures.de(Routes.MENU)) { MenuScreen(onOpen = nav::under, onSetup = onSetup) } }
+                    composable(Routes.SOURCES) { Page(nav.ouvertures.de(Routes.SOURCES)) { SourcesScreen(onBack = up) } }
+                    composable(Routes.SETTINGS) { Page(nav.ouvertures.de(Routes.SETTINGS)) { SettingsScreen(onSetup = onSetup, onBack = up) } }
                     composable(Routes.EVENT, arguments = listOf(navArgument("id") { type = NavType.StringType })) {
                         val id = it.arguments?.getString("id").orEmpty()
-                        Page { EventDetail(id, onBack = { nav.back() }, onMap = { nav.map(id) }) }
+                        Page(0) { EventDetail(id, onBack = { nav.back() }, onMap = { nav.map(id) }) }
                     }
                 }
             }
@@ -182,7 +200,9 @@ fun Shell(start: String = Routes.LIVE, onSetup: () -> Unit) {
 
 /** A page beside the labelled rail: the shell's edge on each side. The map keeps its whole width. */
 @Composable
-private fun Page(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().padding(horizontal = wideEdge())) { content() }
+private fun Page(ouverture: Int, content: @Composable () -> Unit) = CompositionLocalProvider(LocalOuverture provides ouverture) {
+    Box(Modifier.fillMaxSize().padding(horizontal = wideEdge())) { content() }
+}
 
 @Composable
 private fun wideEdge() = windowDp().let { (w, h) -> navFor(w, h) }.let { if (it.place == NavPlace.LEFT_RAIL && it.labels) Breakpoints.WIDE_EDGE_DP.dp else 0.dp }

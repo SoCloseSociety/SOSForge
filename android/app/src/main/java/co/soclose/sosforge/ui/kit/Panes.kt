@@ -40,6 +40,9 @@ object Breakpoints {
     /** The longest line a page lets run when it stands in one column (about 70 characters). */
     const val READING_DP = 560
 
+    /** A list standing alone where two columns would fit: the whole page of the open Fold (616 dp), like Places. */
+    const val LIST_DP = 640
+
     /** A button at most this wide from 600 dp, inside ONE half of the window. */
     const val BUTTON_MAX_DP = 320
 
@@ -74,7 +77,7 @@ fun twoColumns(widthDp: Int, heightDp: Int): Boolean =
  * A page in one column never runs a line across the whole unfolded screen. The page of a NavHost is
  * handed its full width as a MINIMUM: that floor is dropped first, or the cap would do nothing.
  */
-fun Modifier.readingColumn(): Modifier = wrapContentWidth(Alignment.Start).widthIn(max = Breakpoints.READING_DP.dp)
+fun Modifier.readingColumn(max: Int = Breakpoints.READING_DP): Modifier = wrapContentWidth(Alignment.Start).widthIn(max = max.dp)
 
 /** The window the APP measures, in dp (what Settings > Diagnostics prints). */
 @Composable

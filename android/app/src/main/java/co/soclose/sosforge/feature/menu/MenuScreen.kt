@@ -1,5 +1,7 @@
 package co.soclose.sosforge.feature.menu
 
+import co.soclose.sosforge.socle.positionPage
+import co.soclose.sosforge.socle.defile
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,9 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Sensors
@@ -42,7 +42,7 @@ import co.soclose.sosforge.ui.theme.Space
 /** Menu (closed screen only): every page that is not a door of the bar, then the text size. No figure lives here. */
 @Composable
 fun MenuScreen(onOpen: (String) -> Unit, onSetup: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.s)) {
+    Column(Modifier.fillMaxSize().defile(positionPage()).padding(horizontal = Space.gutter, vertical = Space.s)) {
         PageHero(
             title = stringResource(R.string.tab_menu),
             trailing = { Image(painterResource(R.drawable.ic_mark), null, Modifier.size(36.dp).clip(RoundedCornerShape(9.dp))) },

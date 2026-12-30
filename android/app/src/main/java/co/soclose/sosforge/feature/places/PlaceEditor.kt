@@ -1,5 +1,6 @@
 package co.soclose.sosforge.feature.places
 
+import co.soclose.sosforge.socle.champ
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -219,7 +220,7 @@ fun PlaceAdder(onAdd: (Place) -> Unit, modifier: Modifier = Modifier, onLocated:
         OutlinedTextField(
             value = query,
             onValueChange = { query = it.take(120) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.champ().fillMaxWidth(),
             singleLine = true,
             label = { Text(stringResource(R.string.search_label)) },
             leadingIcon = { Icon(Icons.Outlined.Search, null) },

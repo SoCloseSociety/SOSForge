@@ -1,5 +1,8 @@
 package co.soclose.sosforge.feature.settings
 
+import co.soclose.sosforge.socle.champ
+import co.soclose.sosforge.socle.positionPage
+import co.soclose.sosforge.socle.defile
 import co.soclose.sosforge.ui.kit.readingColumn
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
@@ -15,9 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -271,7 +272,7 @@ fun SettingsScreen(onSetup: () -> Unit, onBack: (() -> Unit)? = null) {
         Spacer(Modifier.height(Space.xxl))
     }
 
-    Column((if (two) Modifier.fillMaxSize() else Modifier.fillMaxHeight().readingColumn().fillMaxWidth()).verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.s)) {
+    Column((if (two) Modifier.fillMaxSize() else Modifier.fillMaxHeight().readingColumn().fillMaxWidth()).defile(positionPage()).padding(horizontal = Space.gutter, vertical = Space.s)) {
         PageHero(title = stringResource(R.string.set_title), onBack = onBack)
         if (two) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
@@ -374,7 +375,7 @@ private fun ServerEditor(origin: String) {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it.take(200); bad = false },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.champ().fillMaxWidth(),
                     singleLine = true,
                     label = { Text(stringResource(R.string.set_server_label)) },
                     isError = bad,

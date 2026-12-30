@@ -1,5 +1,6 @@
 package co.soclose.sosforge.feature.live
 
+import co.soclose.sosforge.socle.positionListe
 import co.soclose.sosforge.ui.kit.Breakpoints
 import co.soclose.sosforge.ui.kit.readingColumn
 import androidx.compose.foundation.layout.widthIn
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.FilterAltOff
@@ -155,7 +155,7 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
     // a first read that cannot succeed (no link) is not "checking" forever
     val elsewhereUnread = elsewhereKnown == Known.NO || (elsewhereKnown == Known.LOADING && FeedStatusRules.known(link, feed) == Known.NO)
     // one scroll position, whether the list stands alone or beside the detail
-    val scroll = rememberLazyListState()
+    val scroll = positionListe()
     var dismissed by remember { mutableIntStateOf(app.prefs.getLong(Prefs.K_UPDATE_DISMISSED).toInt()) }
 
     val list: @Composable (Modifier) -> Unit = { mod ->
@@ -354,7 +354,7 @@ fun LiveScreen(onOpen: (String) -> Unit, onPlaces: () -> Unit, onMap: (String) -
         // Back empties the right pane before it leaves the page
         BackHandler(enabled = id != null) { selected = null }
         if (id == null) {
-            list(Modifier.fillMaxHeight().readingColumn().fillMaxWidth())
+            list(Modifier.fillMaxHeight().readingColumn(Breakpoints.LIST_DP).fillMaxWidth())
         } else {
             Row(Modifier.fillMaxSize()) {
                 list(Modifier.weight(1f).fillMaxHeight())

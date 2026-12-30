@@ -416,7 +416,7 @@ fun Popup(
                 }.then(taille).testTag(POPUP).clip(forme).background(C.bg1).border(1.dp, C.fort, forme)
                     .pointerInput(Unit) { detectTapGestures { } } // un tap dans la popup ne la ferme pas
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(if (large) WindowInsetsSides.End else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .then(if (serre) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .then(if (serre) Modifier.defile(rememberScrollState()) else Modifier)
                     .padding(start = 20.dp, end = 20.dp, top = if (large) 24.dp else 0.dp, bottom = if (serre) 8.dp else 20.dp),
             ) {
                 if (!large) Box(
@@ -434,7 +434,7 @@ fun Popup(
                     ) { Text("✕", color = C.t2, fontSize = 18.sp, lineHeight = 22.sp) }
                 }
                 Column(
-                    (if (serre) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())).fillMaxWidth(),
+                    (if (serre) Modifier else Modifier.weight(1f, fill = false).defile(rememberScrollState())).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp), content = corps,
                 )
                 // dans le panneau droit, les boutons du pied font 320 dp au plus a eux deux

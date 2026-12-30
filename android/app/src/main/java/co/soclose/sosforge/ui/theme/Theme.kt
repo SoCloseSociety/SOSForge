@@ -6,6 +6,7 @@ package co.soclose.sosforge.ui.theme
 // (bg0 #0B0F14 for #06080a, red #FB7185 for #ff5e5e, a rose thread where the charte draws a mint one).
 // Added: the SOSForge severity palette (fixed hues, lightness per theme, AA measured in RulesTest).
 
+import co.soclose.sosforge.socle.ChampsAuMilieu
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -269,7 +270,7 @@ fun SosTheme(mode: ThemeMode = ThemeMode.SYSTEM, textScale: Float = 1f, content:
                 titleLarge = t.title, titleMedium = t.heading, titleSmall = t.label,
                 headlineSmall = t.title, headlineMedium = t.display,
             ),
-            content = content,
+            content = { ChampsAuMilieu(content) },
         )
     }
 }

@@ -1,5 +1,7 @@
 package co.soclose.sosforge.feature.detail
 
+import co.soclose.sosforge.socle.positionPage
+import co.soclose.sosforge.socle.defile
 import co.soclose.sosforge.ui.kit.windowDp
 import co.soclose.sosforge.ui.kit.Breakpoints
 import co.soclose.sosforge.ui.kit.readingColumn
@@ -17,8 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Map
@@ -113,7 +113,7 @@ fun EventDetail(id: String, onBack: () -> Unit, onMap: () -> Unit, showBack: Boo
     LaunchedEffect(id, zonedWorld) { if (e == null && zonedWorld && !ScreensMode.on) app.refreshWorld() }
     LaunchedEffect(version) { if (guidance == null && version != null) app.refreshGuidance() }
 
-    Column(Modifier.fillMaxHeight().readingColumn().fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.s)) {
+    Column(Modifier.fillMaxHeight().readingColumn().fillMaxWidth().defile(positionPage(id)).padding(horizontal = Space.gutter, vertical = Space.s)) {
         if (showBack) {
             BackRow(onBack)
         }

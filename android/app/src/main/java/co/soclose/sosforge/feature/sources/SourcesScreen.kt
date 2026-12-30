@@ -1,5 +1,6 @@
 package co.soclose.sosforge.feature.sources
 
+import co.soclose.sosforge.socle.positionListe
 import co.soclose.sosforge.ui.kit.TextAction
 import co.soclose.sosforge.ui.kit.windowDp
 import co.soclose.sosforge.ui.kit.twoColumns
@@ -114,7 +115,7 @@ fun SourcesScreen(onBack: (() -> Unit)? = null) {
     val (w, h) = windowDp()
     val two = twoColumns(w, h)
 
-    LazyColumn(if (two) Modifier.fillMaxSize() else Modifier.fillMaxHeight().readingColumn().fillMaxWidth(), contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    LazyColumn(if (two) Modifier.fillMaxSize() else Modifier.fillMaxHeight().readingColumn().fillMaxWidth(), positionListe(), contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         item(key = "hero") {
             PageHero(
                 title = stringResource(R.string.sources_title),
