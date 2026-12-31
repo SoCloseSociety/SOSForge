@@ -220,8 +220,8 @@
     <string name="set_language">Language</string>
     <string name="set_system">System</string>
     <string name="set_theme">Theme</string>
-    <string name="theme_lunaire">Lunaire</string>
-    <string name="theme_doux">Doux</string>
+    <string name="theme_lunaire">Lunar</string>
+    <string name="theme_doux">Soft</string>
     <string name="set_text_size">Text size</string>
     <string name="text_small">Small</string>
     <string name="text_default">Default</string>

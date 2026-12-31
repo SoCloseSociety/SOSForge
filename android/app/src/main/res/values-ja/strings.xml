@@ -218,8 +218,8 @@
     <string name="set_language">言語</string>
     <string name="set_system">システム</string>
     <string name="set_theme">テーマ</string>
-    <string name="theme_lunaire">Lunaire</string>
-    <string name="theme_doux">Doux</string>
+    <string name="theme_lunaire">ルナ</string>
+    <string name="theme_doux">ソフト</string>
     <string name="set_text_size">文字サイズ</string>
     <string name="text_small">小</string>
     <string name="text_default">標準</string>

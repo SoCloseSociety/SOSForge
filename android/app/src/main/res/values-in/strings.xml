@@ -219,8 +219,8 @@
     <string name="set_language">Bahasa</string>
     <string name="set_system">Sistem</string>
     <string name="set_theme">Tema</string>
-    <string name="theme_lunaire">Lunaire</string>
-    <string name="theme_doux">Doux</string>
+    <string name="theme_lunaire">Lunar</string>
+    <string name="theme_doux">Lembut</string>
     <string name="set_text_size">Ukuran teks</string>
     <string name="text_small">Kecil</string>
     <string name="text_default">Bawaan</string>

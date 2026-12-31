@@ -219,8 +219,8 @@
     <string name="set_language">Idioma</string>
     <string name="set_system">Sistema</string>
     <string name="set_theme">Tema</string>
-    <string name="theme_lunaire">Lunaire</string>
-    <string name="theme_doux">Doux</string>
+    <string name="theme_lunaire">Lunar</string>
+    <string name="theme_doux">Suave</string>
     <string name="set_text_size">Tamaño del texto</string>
     <string name="text_small">Pequeño</string>
     <string name="text_default">Predeterminado</string>
