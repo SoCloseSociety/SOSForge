@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOSForge -- Privacy Policy</title><link rel="canonical" href="https://sosforge.soclose.co/privacy/"><meta name="theme-color" content="#111214"><style>:root{color-scheme:light dark}body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.25rem 1rem 3rem;color:#1a1a1a;background:#fff;overflow-wrap:anywhere}h1{font-size:1.6rem;line-height:1.25}h2{font-size:1.15rem;margin-top:2rem}a{color:#0a58ca}nav{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem}nav a{display:inline-block;padding:.6rem 0}.t{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:0;table-layout:fixed}td,th{border:1px solid #ccc;padding:.45rem .6rem;text-align:left;vertical-align:top}@media(max-width:600px){table,tbody,tr,td{display:block;width:auto}tr:first-child{display:none}tr{border:1px solid #ccc;border-radius:.5rem;margin:.75rem 0;padding:.35rem .6rem}td{border:0;padding:.3rem 0}td:first-child{font-weight:600}}@media(prefers-color-scheme:dark){body{color:#e8e8ea;background:#111214}a{color:#8ab4ff}td,th,tr{border-color:#3a3c42}}</style></head><body>
+<nav><a href="/">SOSForge</a><a href="/privacy/fr/" hreflang="fr" lang="fr">Français</a></nav>
+<h1>SOSForge -- Privacy Policy</h1>
+<p><small>Effective date: 31 December 2026. Applies to the SOSForge Android app (package co.soclose.sosforge) and to the service at sosforge.soclose.co.</small></p>
+
+<h2>1. In short</h2>
+<ul>
+<li>No account, no sign-in, no ads, no analytics or tracking library in the app.</li>
+<li>Your places are stored on your phone. To filter the alerts, the app sends them to our server as zones: a point and a radius.</li>
+<li>Our server keeps no list of users and no list of places. It uses the zones while it answers you. The access logs do not contain them.</li>
+<li>We do not sell data and we do not use it for advertising.</li>
+</ul>
+
+<h2>2. Who we are</h2>
+<p>SOSForge is published by SOCLOSE PTE. LTD., Singapore. Contact: contact@soclose.co.</p>
+
+<h2>3. What stays on your phone</h2>
+<ul>
+<li>The places you add (name, coordinates, radius, country), your alert settings, the language and theme you chose.</li>
+<li>The position read by "Use my location". The app asks Android for approximate location only, once, when you tap the button. It never reads your location in the background.</li>
+<li>The record of events already notified, and the offline map packs you downloaded.</li>
+</ul>
+<p>The app's data is excluded from Android backups. Uninstalling the app deletes all of it.</p>
+
+<h2>4. What leaves your phone</h2>
+<div class="t"><table>
+<tr><th>Data</th><th>Sent to</th><th>Why</th></tr>
+<tr><td>The zones you watch: latitude and longitude (4 decimals), radius in km, and the 2-letter country code when you watch a whole country; the alert level and the kinds of event you chose</td><td>The SOSForge server, over HTTPS and a secure websocket</td><td>So that the server sends only the events that concern your places</td></tr>
+<tr><td>The point of a place report (latitude, longitude, radius) and the language</td><td>The SOSForge server</td><td>To build the report of that place (weather, sea, air, risks)</td></tr>
+<tr><td>The text you type when you search for a place</td><td>The SOSForge server, which forwards the text to Nominatim (OpenStreetMap) to find the coordinates</td><td>Place search</td></tr>
+<tr><td>Your IP address and the map tiles your screen needs</td><td>tiles.openfreemap.org (OpenFreeMap), contacted directly by the app</td><td>To draw the map</td></tr>
+<tr><td>Your IP address and the app version (User-Agent)</td><td>The SOSForge server, as with any internet connection</td><td>Technical; limiting abuse</td></tr>
+</table></div>
+<p>The app sends nothing else: no name, no email, no phone number, no contact, no photo, no advertising or device identifier.</p>
+
+<h2>5. What our server does with it</h2>
+<ul>
+<li><strong>Zones.</strong> Held in memory while your connection is open or your request is answered, then dropped. There is no database of users or of places.</li>
+<li><strong>Access log.</strong> Like most websites, our public web server writes one line per request: your IP address, the time, the page or service requested <em>without its parameters</em> (so without your places or your search), the result and the app or browser version (User-Agent). It is used for security and to find faults, and is deleted after 15 days at most.</li>
+<li><strong>Error log.</strong> If our own service is down when you connect, the technical error log can hold the complete request with your IP address, including the zones or the search it carried. It is deleted after 15 days at most.</li>
+<li><strong>Application logs.</strong> The values that carry a place or a search are blanked before a line is written. When a connection is refused for abuse, the log holds a pseudonym of the address (a salted hash that changes at every restart), not the address.</li>
+<li><strong>IP address.</strong> Also used in memory to limit the number of requests and connections per address. We do not derive your location from it.</li>
+<li><strong>Place search.</strong> The text is sent by our server to Nominatim without your IP address. The last 500 searched names are kept in memory with their results, without any link to who searched.</li>
+<li><strong>Place report.</strong> The point is rounded to 2 decimals (about 1 km) before our server asks public data providers (weather and hazard agencies such as Open-Meteo, MET Norway, NOAA, USGS, Copernicus) for that area. They receive the rounded point from our server, never your IP address or anything about you.</li>
+<li><strong>What is stored on disk.</strong> The public events received from the official sources (earthquakes, warnings...). They contain nothing about you.</li>
+</ul>
+
+<h2>6. Third parties</h2>
+<ul>
+<li>OpenFreeMap (map tiles): receives your IP address and the tiles requested. See its own policy at openfreemap.org.</li>
+<li>Nominatim / OpenStreetMap Foundation (place search): receives the search text from our server.</li>
+<li>Public data providers (place report): receive a point rounded to about 1 km from our server.</li>
+</ul>
+<p>None of them receives an identifier of you from us. We use no advertising network and no analytics service.</p>
+
+<h2>7. Permissions the app asks for</h2>
+<ul>
+<li>Notifications: to show alerts.</li>
+<li>Approximate location (optional): only for "Use my location".</li>
+<li>Foreground service (optional "Live watch"): keeps a connection open to receive alerts within seconds, with a permanent notification you can stop at any time.</li>
+<li>Run at startup: to restart the Live watch after a reboot, only if you had switched it on.</li>
+</ul>
+
+<h2>8. Your choices and your rights</h2>
+<p>You can delete a place, switch off the Live watch, refuse or withdraw any permission in Android settings, or uninstall the app. There is no account, and the only trace that can remain on our side is the log lines described in section 5, deleted automatically. For any question, or to exercise a right given by your local law (GDPR, PDPA...), write to contact@soclose.co.</p>
+
+<h2>9. Children</h2>
+<p>SOSForge is a general-audience information app. It is not directed at children and does not knowingly collect personal information from children.</p>
+
+<h2>10. Important</h2>
+<p>SOSForge is not an official warning service and is not affiliated with any government or with the agencies whose public data it shows. An alert can be late or missing. In an emergency, follow your local authorities.</p>
+
+<h2>11. Changes</h2>
+<p>If this policy changes, the new version is published on this page with its date.</p>
+</body></html>

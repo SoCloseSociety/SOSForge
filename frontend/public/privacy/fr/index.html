@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOSForge -- Politique de confidentialité</title><link rel="canonical" href="https://sosforge.soclose.co/privacy/fr/"><meta name="theme-color" content="#111214"><style>:root{color-scheme:light dark}body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.25rem 1rem 3rem;color:#1a1a1a;background:#fff;overflow-wrap:anywhere}h1{font-size:1.6rem;line-height:1.25}h2{font-size:1.15rem;margin-top:2rem}a{color:#0a58ca}nav{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem}nav a{display:inline-block;padding:.6rem 0}.t{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:0;table-layout:fixed}td,th{border:1px solid #ccc;padding:.45rem .6rem;text-align:left;vertical-align:top}@media(max-width:600px){table,tbody,tr,td{display:block;width:auto}tr:first-child{display:none}tr{border:1px solid #ccc;border-radius:.5rem;margin:.75rem 0;padding:.35rem .6rem}td{border:0;padding:.3rem 0}td:first-child{font-weight:600}}@media(prefers-color-scheme:dark){body{color:#e8e8ea;background:#111214}a{color:#8ab4ff}td,th,tr{border-color:#3a3c42}}</style></head><body>
+<nav><a href="/">SOSForge</a><a href="/privacy/" hreflang="en" lang="en">English</a></nav>
+<h1>SOSForge -- Politique de confidentialité</h1>
+<p><small>Date d'effet : 31 décembre 2026. S'applique à l'app Android SOSForge (paquet co.soclose.sosforge) et au service sosforge.soclose.co.</small></p>
+
+<h2>1. En bref</h2>
+<ul>
+<li>Aucun compte, aucune connexion, aucune publicité, aucune bibliothèque d'analyse ou de suivi dans l'app.</li>
+<li>Vos lieux sont gardés sur votre téléphone. Pour filtrer les alertes, l'app les envoie à notre serveur sous forme de zones : un point et un rayon.</li>
+<li>Notre serveur ne tient aucune liste d'utilisateurs ni de lieux. Il utilise les zones le temps de vous répondre. Les journaux d'accès ne les contiennent pas.</li>
+<li>Nous ne vendons aucune donnée et n'en utilisons aucune pour la publicité.</li>
+</ul>
+
+<h2>2. Qui sommes-nous</h2>
+<p>SOSForge est édité par SOCLOSE PTE. LTD., Singapour. Contact : contact@soclose.co.</p>
+
+<h2>3. Ce qui reste sur votre téléphone</h2>
+<ul>
+<li>Les lieux que vous ajoutez (nom, coordonnées, rayon, pays), vos réglages d'alerte, la langue et le thème choisis.</li>
+<li>La position lue par « Utiliser ma position ». L'app ne demande à Android que la position approximative, une fois, quand vous touchez le bouton. Elle ne lit jamais votre position en arrière-plan.</li>
+<li>La mémoire des événements déjà signalés et les cartes hors ligne téléchargées.</li>
+</ul>
+<p>Les données de l'app sont exclues des sauvegardes Android. Désinstaller l'app les supprime toutes.</p>
+
+<h2>4. Ce qui quitte votre téléphone</h2>
+<div class="t"><table>
+<tr><th>Donnée</th><th>Envoyée à</th><th>Pourquoi</th></tr>
+<tr><td>Les zones que vous surveillez : latitude et longitude (4 décimales), rayon en km, et le code de pays à 2 lettres quand vous surveillez un pays entier ; le niveau d'alerte et les types d'événement choisis</td><td>Le serveur SOSForge, en HTTPS et par websocket sécurisé</td><td>Pour que le serveur n'envoie que les événements qui concernent vos lieux</td></tr>
+<tr><td>Le point d'une fiche de lieu (latitude, longitude, rayon) et la langue</td><td>Le serveur SOSForge</td><td>Pour composer la fiche de ce lieu (météo, mer, air, risques)</td></tr>
+<tr><td>Le texte que vous tapez pour chercher un lieu</td><td>Le serveur SOSForge, qui transmet ce texte à Nominatim (OpenStreetMap) pour trouver les coordonnées</td><td>Recherche de lieu</td></tr>
+<tr><td>Votre adresse IP et les morceaux de carte dont votre écran a besoin</td><td>tiles.openfreemap.org (OpenFreeMap), contacté directement par l'app</td><td>Pour dessiner la carte</td></tr>
+<tr><td>Votre adresse IP et la version de l'app (User-Agent)</td><td>Le serveur SOSForge, comme pour toute connexion internet</td><td>Technique ; limiter les abus</td></tr>
+</table></div>
+<p>L'app n'envoie rien d'autre : ni nom, ni e-mail, ni numéro de téléphone, ni contact, ni photo, ni identifiant publicitaire ou d'appareil.</p>
+
+<h2>5. Ce que notre serveur en fait</h2>
+<ul>
+<li><strong>Zones.</strong> Gardées en mémoire tant que votre connexion est ouverte ou que votre demande est traitée, puis oubliées. Il n'existe aucune base d'utilisateurs ni de lieux.</li>
+<li><strong>Journal d'accès.</strong> Comme la plupart des sites, notre serveur web public écrit une ligne par demande : votre adresse IP, l'heure, la page ou le service demandé <em>sans ses paramètres</em> (donc sans vos lieux ni votre recherche), le résultat et la version de l'app ou du navigateur (User-Agent). Il sert à la sécurité et à trouver les pannes, et il est supprimé au bout de 15 jours au plus.</li>
+<li><strong>Journal d'erreurs.</strong> Si notre service est en panne quand vous vous connectez, le journal technique peut contenir la demande complète avec votre adresse IP, y compris les zones ou la recherche qu'elle portait. Il est supprimé au bout de 15 jours au plus.</li>
+<li><strong>Journaux de l'application.</strong> Les valeurs qui portent un lieu ou une recherche sont effacées avant l'écriture d'une ligne. Quand une connexion est refusée pour abus, le journal porte un pseudonyme de l'adresse (une empreinte salée qui change à chaque redémarrage), pas l'adresse.</li>
+<li><strong>Adresse IP.</strong> Utilisée aussi en mémoire pour limiter le nombre de demandes et de connexions par adresse. Nous n'en déduisons pas votre position.</li>
+<li><strong>Recherche de lieu.</strong> Le texte est envoyé par notre serveur à Nominatim sans votre adresse IP. Les 500 derniers noms cherchés sont gardés en mémoire avec leurs résultats, sans lien avec la personne qui a cherché.</li>
+<li><strong>Fiche de lieu.</strong> Le point est arrondi à 2 décimales (environ 1 km) avant que notre serveur n'interroge des fournisseurs de données publiques (agences de météo et de risques comme Open-Meteo, MET Norway, la NOAA, l'USGS, Copernicus) pour cette zone. Ils reçoivent le point arrondi de la part de notre serveur, jamais votre adresse IP ni rien qui vous concerne.</li>
+<li><strong>Ce qui est écrit sur disque.</strong> Les événements publics reçus des sources officielles (séismes, avertissements...). Ils ne contiennent rien sur vous.</li>
+</ul>
+
+<h2>6. Tiers</h2>
+<ul>
+<li>OpenFreeMap (fond de carte) : reçoit votre adresse IP et les morceaux de carte demandés. Voir sa propre politique sur openfreemap.org.</li>
+<li>Nominatim / Fondation OpenStreetMap (recherche de lieu) : reçoit le texte cherché, de la part de notre serveur.</li>
+<li>Fournisseurs de données publiques (fiche de lieu) : reçoivent un point arrondi à environ 1 km, de la part de notre serveur.</li>
+</ul>
+<p>Aucun ne reçoit de nous un identifiant qui vous désigne. Nous n'utilisons ni régie publicitaire ni service d'analyse.</p>
+
+<h2>7. Autorisations demandées par l'app</h2>
+<ul>
+<li>Notifications : pour afficher les alertes.</li>
+<li>Position approximative (facultative) : seulement pour « Utiliser ma position ».</li>
+<li>Service de premier plan (« Veille en direct », facultative) : garde une connexion ouverte pour recevoir les alertes en quelques secondes, avec une notification permanente que vous pouvez arrêter à tout moment.</li>
+<li>Lancement au démarrage : pour relancer la veille en direct après un redémarrage, seulement si vous l'aviez activée.</li>
+</ul>
+
+<h2>8. Vos choix et vos droits</h2>
+<p>Vous pouvez supprimer un lieu, couper la veille en direct, refuser ou retirer toute autorisation dans les réglages d'Android, ou désinstaller l'app. Il n'y a pas de compte, et la seule trace qui peut rester de notre côté est celle des journaux décrits au point 5, supprimés automatiquement. Pour toute question, ou pour exercer un droit prévu par votre loi (RGPD, PDPA...), écrivez à contact@soclose.co.</p>
+
+<h2>9. Enfants</h2>
+<p>SOSForge est une app d'information tout public. Elle ne s'adresse pas aux enfants et ne collecte pas sciemment d'informations personnelles auprès d'enfants.</p>
+
+<h2>10. Important</h2>
+<p>SOSForge n'est pas un service officiel d'alerte et n'est affilié à aucun gouvernement ni aux organismes dont il affiche les données publiques. Une alerte peut arriver en retard ou ne pas arriver. En cas de danger, suivez les autorités locales.</p>
+
+<h2>11. Modifications</h2>
+<p>Si cette politique change, la nouvelle version est publiée sur cette page avec sa date.</p>
+</body></html>
